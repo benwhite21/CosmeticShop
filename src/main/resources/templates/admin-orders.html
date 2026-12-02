@@ -68,7 +68,6 @@
                 <i class="fa-solid fa-chart-pie me-2"></i> Báo cáo thống kê
             </a>
         </li>
-    <ul class="nav nav-pills flex-column mb-auto">
         <li class="nav-item">
             <a href="/admin/orders" class="sidebar-link active">
                 <i class="fa-solid fa-boxes-stacked me-2"></i> Quản lý đơn hàng
@@ -77,6 +76,11 @@
         <li class="nav-item">
             <a href="/admin/products" class="sidebar-link">
                 <i class="fa-solid fa-pump-soap me-2"></i> Quản lý sản phẩm
+            </a>
+        </li>
+        <li class="nav-item">
+            <a href="/admin/coupons" class="sidebar-link">
+                <i class="fa-solid fa-ticket me-2"></i> Quản lý Voucher
             </a>
         </li>
         <li class="nav-item">
@@ -218,11 +222,22 @@
         filtered.forEach(order => {
             const statusConfig = STATUS_UI[order.status] || { text: order.status, class: 'bg-light text-dark' };
             const customerName = order.customerName || (order.user ? (order.user.fullName || order.user.email) : 'Khách vãng lai');
-            const total = Number(order.finalAmount || order.totalAmount || 0);
+            const total = Number(order.finalAmount != null ? order.finalAmount : (order.totalAmount || 0));
+            const createdStr = formatDateTime(order.createdAt);
+            const isLocked = order.status === 'DELIVERED' || order.status === 'CANCELLED';
+            const canCancel = !isLocked && order.status !== 'SHIPPING' && !(order.paymentMethod === 'BANKING' && order.status === 'CONFIRMED');
+            const cancelReason = order.status === 'SHIPPING'
+                ? 'Không thể hủy đơn đang giao'
+                : (order.paymentMethod === 'BANKING' && order.status === 'CONFIRMED'
+                    ? 'Không thể hủy đơn đã thanh toán VNPAY'
+                    : (isLocked ? 'Đơn đã hoàn tất hoặc đã hủy' : ''));
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td class="ps-4 fw-bold">#${order.id}</td>
+                <td class="ps-4">
+                    <div class="fw-bold">#${order.id}</div>
+                    <small class="text-muted" style="font-size: 0.75rem;"><i class="fa-regular fa-clock me-1"></i>${createdStr}</small>
+                </td>
                 <td>
                     <div class="fw-semibold">${customerName}</div>
                     <small class="text-muted">${order.phone || (order.user ? order.user.phone || '' : '')}</small>
@@ -244,12 +259,14 @@
                         <button class="btn btn-sm btn-outline-secondary rounded-pill px-2" title="Xem chi tiết" onclick="showOrderDetail(${order.id})">
                             <i class="fa-regular fa-eye"></i>
                         </button>
-                        <select class="form-select form-select-sm w-auto" onchange="changeOrderStatus(${order.id}, this.value)">
+                        <select class="form-select form-select-sm w-auto" ${isLocked ? 'disabled title="Đơn hàng đã hoàn tất hoặc đã hủy"' : ''} onchange="changeOrderStatus(${order.id}, this.value)">
                             <option value="PENDING" ${order.status === 'PENDING' ? 'selected' : ''}>Chờ duyệt</option>
                             <option value="CONFIRMED" ${order.status === 'CONFIRMED' ? 'selected' : ''}>Xác nhận</option>
                             <option value="SHIPPING" ${order.status === 'SHIPPING' ? 'selected' : ''}>Đang giao</option>
                             <option value="DELIVERED" ${order.status === 'DELIVERED' ? 'selected' : ''}>Giao thành công</option>
-                            <option value="CANCELLED" ${order.status === 'CANCELLED' ? 'selected' : ''}>Hủy đơn</option>
+                            <option value="CANCELLED" ${order.status === 'CANCELLED' ? 'selected' : ''} ${!canCancel && order.status !== 'CANCELLED' ? `disabled title="${cancelReason}"` : ''}>
+                                ${!canCancel && order.status !== 'CANCELLED' ? 'Hủy đơn (Không khả dụng)' : 'Hủy đơn'}
+                            </option>
                         </select>
                     </div>
                 </td>
@@ -258,8 +275,28 @@
         });
     }
 
-    function showOrderDetail(orderId) {
-        const order = allOrdersData.find(o => o.id === orderId);
+    function formatDateTime(dt) {
+        if (!dt) return 'Chưa ghi nhận';
+        const d = new Date(dt);
+        if (isNaN(d.getTime())) return dt;
+        return d.toLocaleString('vi-VN', {
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+    }
+
+    async function showOrderDetail(orderId) {
+        let order = allOrdersData.find(o => o.id === orderId);
+        try {
+            const res = await fetch(`/api/orders/${orderId}`, {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (res.ok) {
+                order = await res.json();
+            }
+        } catch (e) {
+            console.error('Lỗi tải chi tiết đơn hàng:', e);
+        }
         if (!order) return;
 
         document.getElementById('detailModalTitle').innerText = `Chi tiết đơn hàng #${order.id}`;
@@ -280,7 +317,9 @@
 
         const total = Number(order.totalAmount || 0);
         const discount = Number(order.discountAmount || 0);
-        const finalAmount = Number(order.finalAmount || (total - discount));
+        const finalAmount = Number(order.finalAmount != null ? order.finalAmount : (total - discount));
+        const statusConfig = STATUS_UI[order.status] || { text: order.status, class: 'bg-light text-dark' };
+        const couponCode = order.coupon ? order.coupon.code : (order.couponCode || '');
 
         document.getElementById('detailModalBody').innerHTML = `
             <div class="row g-3 mb-3">
@@ -288,13 +327,47 @@
                     <p class="mb-1 text-muted small">Người nhận: <strong>${order.customerName || '-'}</strong></p>
                     <p class="mb-1 text-muted small">Số điện thoại: <strong>${order.phone || '-'}</strong></p>
                     <p class="mb-1 text-muted small">Địa chỉ: <strong>${order.shippingAddress || '-'}</strong></p>
+                    <p class="mb-1 text-muted small">Trạng thái: <span class="badge-status ${statusConfig.class}">${statusConfig.text}</span></p>
                 </div>
                 <div class="col-md-6">
                     <p class="mb-1 text-muted small">Mã đơn: <strong>${order.orderCode || '#' + order.id}</strong></p>
                     <p class="mb-1 text-muted small">Thanh toán: <strong>${order.paymentMethod === 'BANKING' ? 'VNPAY' : 'COD'}</strong></p>
+                    ${couponCode ? `<p class="mb-1 text-muted small">Mã voucher: <span class="badge bg-danger-subtle text-danger">${couponCode}</span></p>` : ''}
                     <p class="mb-1 text-muted small">Ghi chú: <em>${order.note || 'Không có'}</em></p>
                 </div>
             </div>
+
+            <div class="bg-light rounded-3 p-3 mb-3 border">
+                <h6 class="fw-bold small mb-2 text-dark"><i class="fa-regular fa-clock text-danger me-1"></i> Thời gian xử lý đơn hàng</h6>
+                <div class="row g-2 small">
+                    <div class="col-sm-6">
+                        <span class="text-muted">Đặt hàng:</span>
+                        <strong class="ms-1 text-dark">${formatDateTime(order.createdAt)}</strong>
+                    </div>
+                    <div class="col-sm-6">
+                        <span class="text-muted">Xác nhận:</span>
+                        <strong class="ms-1 ${order.confirmedAt ? 'text-info-emphasis' : 'text-muted fw-normal'}">${order.confirmedAt ? formatDateTime(order.confirmedAt) : 'Chưa xác nhận'}</strong>
+                    </div>
+                    <div class="col-sm-6">
+                        <span class="text-muted">Bắt đầu giao:</span>
+                        <strong class="ms-1 ${order.shippingAt ? 'text-primary-emphasis' : 'text-muted fw-normal'}">${order.shippingAt ? formatDateTime(order.shippingAt) : 'Chưa giao'}</strong>
+                    </div>
+                    <div class="col-sm-6">
+                        <span class="text-muted">Giao thành công:</span>
+                        <strong class="ms-1 ${order.deliveredAt ? 'text-success-emphasis' : 'text-muted fw-normal'}">${order.deliveredAt ? formatDateTime(order.deliveredAt) : 'Chưa hoàn thành'}</strong>
+                    </div>
+                    ${order.cancelledAt ? `
+                    <div class="col-sm-6">
+                        <span class="text-muted">Đã hủy lúc:</span>
+                        <strong class="ms-1 text-danger">${formatDateTime(order.cancelledAt)}</strong>
+                    </div>` : ''}
+                    <div class="col-sm-6">
+                        <span class="text-muted">Cập nhật lần cuối:</span>
+                        <strong class="ms-1 text-dark">${formatDateTime(order.updatedAt || order.createdAt)}</strong>
+                    </div>
+                </div>
+            </div>
+
             <table class="table table-bordered align-middle">
                 <thead class="table-light">
                     <tr>
@@ -313,7 +386,7 @@
                         <td class="text-end">${total.toLocaleString('vi-VN')} đ</td>
                     </tr>
                     <tr>
-                        <td colspan="3" class="text-end text-danger">Giảm giá:</td>
+                        <td colspan="3" class="text-end text-danger">Giảm giá${couponCode ? ' (' + couponCode + ')' : ''}:</td>
                         <td class="text-end text-danger">-${discount.toLocaleString('vi-VN')} đ</td>
                     </tr>
                     <tr class="fw-bold">
@@ -333,15 +406,15 @@
                 headers: { 'Authorization': 'Bearer ' + token }
             });
             if (res.ok) {
-                const order = allOrdersData.find(o => o.id === orderId);
-                if (order) order.status = newStatus;
-                renderTable();
+                loadAllOrders();
             } else {
-                alert('Không thể đổi trạng thái đơn!');
+                const errText = await res.text();
+                alert(errText || 'Không thể đổi trạng thái đơn!');
                 loadAllOrders();
             }
         } catch (e) {
             alert('Lỗi kết nối máy chủ!');
+            loadAllOrders();
         }
     }
 

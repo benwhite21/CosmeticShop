@@ -3,19 +3,26 @@ package org.example.cosmeticshop.integration;
 import org.example.cosmeticshop.dto.LoginRequest;
 import org.example.cosmeticshop.dto.OrderRequest;
 import org.example.cosmeticshop.dto.RegisterRequest;
+import org.example.cosmeticshop.dto.ReviewRequest;
 import org.example.cosmeticshop.entity.Cart;
+import org.example.cosmeticshop.entity.Coupon;
+import org.example.cosmeticshop.entity.DiscountType;
 import org.example.cosmeticshop.entity.Order;
 import org.example.cosmeticshop.entity.OrderStatus;
 import org.example.cosmeticshop.entity.Product;
 import org.example.cosmeticshop.entity.ProductStatus;
 import org.example.cosmeticshop.entity.Role;
 import org.example.cosmeticshop.entity.User;
+import org.example.cosmeticshop.repository.CouponRepository;
 import org.example.cosmeticshop.repository.OrderRepository;
 import org.example.cosmeticshop.repository.ProductRepository;
 import org.example.cosmeticshop.repository.RoleRepository;
 import org.example.cosmeticshop.repository.UserRepository;
 import org.example.cosmeticshop.service.CartService;
+import org.example.cosmeticshop.service.CouponService;
+import org.example.cosmeticshop.service.JwtService;
 import org.example.cosmeticshop.service.OrderService;
+import org.example.cosmeticshop.service.ReviewService;
 import org.example.cosmeticshop.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -43,17 +52,34 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class CosmeticShopIntegrationTest {
 
-    @Autowired private MockMvc mockMvc;
-    @Autowired private ObjectMapper objectMapper;
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private ObjectMapper objectMapper;
 
-    @Autowired private UserService userService;
-    @Autowired private CartService cartService;
-    @Autowired private OrderService orderService;
+    @Autowired
+    private UserService userService;
+    @Autowired
+    private CartService cartService;
+    @Autowired
+    private OrderService orderService;
+    @Autowired
+    private ReviewService reviewService;
+    @Autowired
+    private CouponService couponService;
+    @Autowired
+    private JwtService jwtService;
 
-    @Autowired private UserRepository userRepository;
-    @Autowired private RoleRepository roleRepository;
-    @Autowired private ProductRepository productRepository;
-    @Autowired private OrderRepository orderRepository;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private RoleRepository roleRepository;
+    @Autowired
+    private ProductRepository productRepository;
+    @Autowired
+    private OrderRepository orderRepository;
+    @Autowired
+    private CouponRepository couponRepository;
 
     private Product sampleProduct;
     private User sampleUser;
@@ -64,8 +90,7 @@ class CosmeticShopIntegrationTest {
                 .orElseGet(() -> roleRepository.save(new Role("ROLE_CUSTOMER")));
 
         sampleUser = userService.register(
-                new RegisterRequest("Nguyễn Nam Khánh", "kh@gmail.com", "0987654321", "123456")
-        );
+                new RegisterRequest("Nguyễn Nam Khánh", "kh@gmail.com", "0987654321", "123456"));
 
         Product p = new Product();
         p.setName("Kem chống nắng Anessa");
@@ -94,8 +119,8 @@ class CosmeticShopIntegrationTest {
         LoginRequest loginReq = new LoginRequest("kh@gmail.com", "123456");
 
         mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(loginReq)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(loginReq)))
                 .andExpect(status().is2xxSuccessful());
     }
 
@@ -103,9 +128,9 @@ class CosmeticShopIntegrationTest {
     @DisplayName("TC-INT-03: Tích hợp Truy vấn & Lọc danh sách sản phẩm từ CSDL")
     void testProductFilterIntegration_QueryDatabase() throws Exception {
         mockMvc.perform(get("/api/products")
-                        .param("keyword", "Anessa")
-                        .param("minPrice", "200000")
-                        .param("maxPrice", "500000"))
+                .param("keyword", "Anessa")
+                .param("minPrice", "200000")
+                .param("maxPrice", "500000"))
                 .andExpect(status().isOk());
     }
 
@@ -194,8 +219,8 @@ class CosmeticShopIntegrationTest {
                 """;
 
         mockMvc.perform(post("/api/ai/consult")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(payload))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reply").isNotEmpty());
     }
@@ -211,9 +236,128 @@ class CosmeticShopIntegrationTest {
                 """;
 
         mockMvc.perform(post("/api/ai/consult")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(payload))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reply").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("TC-INT-11: Chỉ cho phép đánh giá sản phẩm sau khi đơn hàng đã DELIVERED")
+    void testReviewRequiresDeliveredOrder() {
+        ReviewRequest reviewReq = new ReviewRequest(5, "Rất tốt");
+        assertFalse(reviewService.canUserReview(sampleUser.getId(), sampleProduct.getId()));
+        assertThrows(IllegalArgumentException.class,
+                () -> reviewService.addReview(sampleUser.getId(), sampleProduct.getId(), reviewReq));
+
+        cartService.addToCart(sampleUser.getId(), sampleProduct.getId(), 1);
+        OrderRequest orderReq = new OrderRequest("Khánh", "0987654321", "Hà Nội", null);
+        Order order = orderService.placeOrder(sampleUser.getId(), orderReq);
+
+        // Chưa DELIVERED thì vẫn chưa được đánh giá
+        assertFalse(reviewService.canUserReview(sampleUser.getId(), sampleProduct.getId()));
+
+        orderService.updateOrderStatus(order.getId(), OrderStatus.CONFIRMED);
+        assertNotNull(order.getConfirmedAt());
+        orderService.updateOrderStatus(order.getId(), OrderStatus.SHIPPING);
+        assertNotNull(order.getShippingAt());
+        orderService.updateOrderStatus(order.getId(), OrderStatus.DELIVERED);
+        assertNotNull(order.getDeliveredAt());
+
+        assertTrue(reviewService.canUserReview(sampleUser.getId(), sampleProduct.getId()));
+        assertNotNull(reviewService.addReview(sampleUser.getId(), sampleProduct.getId(), reviewReq).getId());
+    }
+
+    @Test
+    @DisplayName("TC-INT-12: Admin không được tạo sản phẩm trùng tên hoặc giá 0đ")
+    void testAdminProductValidation() throws Exception {
+        Role adminRole = roleRepository.findByName("ROLE_ADMIN")
+                .orElseGet(() -> roleRepository.save(new Role("ROLE_ADMIN")));
+        User admin = userRepository.findByEmail("admin@cosmetic.com").orElseGet(() -> {
+            User u = new User();
+            u.setEmail("admin@cosmetic.com");
+            u.setFullName("Admin Test");
+            u.setPassword("admin123");
+            u.setActive(true);
+            u.setRoles(Set.of(adminRole));
+            return userRepository.save(u);
+        });
+        String adminToken = jwtService.generateToken(admin.getEmail(), "ADMIN");
+
+        String zeroPricePayload = """
+                {
+                    "name": "Sản phẩm giá 0",
+                    "price": 0,
+                    "stock": 5
+                }
+                """;
+        mockMvc.perform(post("/api/admin/products")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(zeroPricePayload))
+                .andExpect(status().isBadRequest());
+
+        String duplicatePayload = """
+                {
+                    "name": "kem chống nắng anessa",
+                    "price": 350000,
+                    "stock": 5
+                }
+                """;
+        mockMvc.perform(post("/api/admin/products")
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(duplicatePayload))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("TC-INT-13: Áp dụng mã voucher khi đặt hàng và báo tồn kho còn lại khi vượt số lượng")
+    void testVoucherAndStockRemainingMessage() {
+        Coupon voucher = new Coupon();
+        voucher.setCode("TEST20");
+        voucher.setDiscountType(DiscountType.PERCENT);
+        voucher.setDiscountValue(BigDecimal.valueOf(20));
+        voucher.setMinOrderAmount(BigDecimal.valueOf(100000));
+        voucher.setMaxDiscountAmount(BigDecimal.valueOf(100000));
+        voucher.setQuantity(5);
+        voucher.setStartDate(LocalDateTime.now().minusDays(1));
+        voucher.setEndDate(LocalDateTime.now().plusDays(10));
+        voucher.setActive(true);
+        couponRepository.save(voucher);
+
+        IllegalArgumentException stockEx = assertThrows(IllegalArgumentException.class,
+                () -> cartService.addToCart(sampleUser.getId(), sampleProduct.getId(), 15));
+        assertTrue(stockEx.getMessage().contains("10"));
+
+        cartService.addToCart(sampleUser.getId(), sampleProduct.getId(), 2);
+        var preview = couponService.applyCoupon("TEST20", BigDecimal.valueOf(700000));
+        assertEquals(BigDecimal.valueOf(100000), preview.get("discountAmount"));
+
+        OrderRequest req = new OrderRequest("Khánh", "0987654321", "Hà Nội", "Giao nhanh", "TEST20");
+        Order order = orderService.placeOrder(sampleUser.getId(), req);
+        assertEquals(BigDecimal.valueOf(100000), order.getDiscountAmount());
+        assertEquals(BigDecimal.valueOf(600000), order.getFinalAmount());
+        assertNotNull(order.getCoupon());
+        assertEquals("Giao nhanh", order.getNote());
+    }
+
+    @Test
+    @DisplayName("TC-INT-14: AI chat trả về danh sách sản phẩm kèm hình ảnh và giá tiền")
+    void testAiConsultReturnsProducts() throws Exception {
+        String payload = """
+                {
+                    "skinType": "Da hỗn hợp",
+                    "message": "Mình muốn tìm kem chống nắng anessa"
+                }
+                """;
+        mockMvc.perform(post("/api/ai/consult")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reply").isNotEmpty())
+                .andExpect(jsonPath("$.products[0].name").value("Kem chống nắng Anessa"))
+                .andExpect(jsonPath("$.products[0].price").value(350000))
+                .andExpect(jsonPath("$.products[0].imageUrl").isNotEmpty());
     }
 }

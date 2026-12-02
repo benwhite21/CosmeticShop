@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/reviews")
@@ -33,6 +34,13 @@ public class ReviewController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
+    }
+
+    @Operation(summary = "Kiểm tra người dùng đã mua và nhận hàng để được phép đánh giá chưa")
+    @GetMapping("/can-review")
+    public ResponseEntity<Map<String, Boolean>> canReview(@RequestParam Long userId,
+                                                          @RequestParam Long productId) {
+        return ResponseEntity.ok(Map.of("canReview", reviewService.canUserReview(userId, productId)));
     }
 
     @Operation(summary = "Lấy danh sách tất cả đánh giá của một sản phẩm")

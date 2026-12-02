@@ -18,8 +18,8 @@ public class AiChatController {
 
     @PostMapping(value = "/consult", produces = "application/json;charset=UTF-8")
     public ResponseEntity<ChatResponse> consult(@RequestBody ChatRequest request) {
-        String reply = aiConsultationService.consultCustomer(request.message(), request.skinType());
-        return ResponseEntity.ok(new ChatResponse(reply));
+        ChatResponse response = aiConsultationService.consultCustomerWithProducts(request.message(), request.skinType());
+        return ResponseEntity.ok(response);
     }
 
 }

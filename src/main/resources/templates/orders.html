@@ -46,6 +46,8 @@
     </div>
 </div>
 
+<div th:replace="~{ai-chat :: chatWidget}"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     const token = localStorage.getItem('token');
@@ -99,7 +101,20 @@
         orders.forEach(order => {
             const statusConfig = STATUS_MAP[order.status] || { text: order.status, class: 'bg-light text-dark' };
             const dateStr = order.createdAt ? new Date(order.createdAt).toLocaleString('vi-VN') : 'Mới đây';
-            const total = Number(order.totalAmount || 0);
+            const total = Number(order.finalAmount != null ? order.finalAmount : (order.totalAmount || 0));
+            const discount = Number(order.discountAmount || 0);
+            const itemsList = (order.items || []).map(i => `
+                <li class="d-flex justify-content-between small text-secondary py-1">
+                    <span>${i.productName} <span class="text-muted">x${i.quantity}</span></span>
+                    <span class="fw-semibold">${Number(i.subtotal || 0).toLocaleString('vi-VN')} đ</span>
+                </li>
+            `).join('');
+
+            const timelineParts = [];
+            if (order.confirmedAt) timelineParts.push(`Xác nhận: ${new Date(order.confirmedAt).toLocaleString('vi-VN')}`);
+            if (order.shippingAt) timelineParts.push(`Đang giao: ${new Date(order.shippingAt).toLocaleString('vi-VN')}`);
+            if (order.deliveredAt) timelineParts.push(`Đã nhận: ${new Date(order.deliveredAt).toLocaleString('vi-VN')}`);
+            if (order.cancelledAt) timelineParts.push(`Đã hủy: ${new Date(order.cancelledAt).toLocaleString('vi-VN')}`);
 
             const card = document.createElement('div');
             card.className = 'card order-card bg-white p-4 mb-3 shadow-sm';
@@ -107,7 +122,7 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center pb-3 border-bottom gap-2">
                     <div>
                         <span class="fw-bold text-dark">Đơn hàng #${order.id}</span>
-                        <small class="text-muted ms-2"><i class="fa-regular fa-clock me-1"></i>${dateStr}</small>
+                        <small class="text-muted ms-2"><i class="fa-regular fa-clock me-1"></i>Đặt lúc: ${dateStr}</small>
                     </div>
                     <span class="status-badge ${statusConfig.class}">
                         ${statusConfig.text}
@@ -118,12 +133,14 @@
                         <i class="fa-solid fa-location-dot me-1 text-danger"></i> <strong>Địa chỉ giao:</strong> ${order.shippingAddress || 'Chưa cung cấp'}
                     </div>
                     ${order.note ? `<div class="small text-muted mb-1"><i class="fa-regular fa-note-sticky me-1"></i> <strong>Ghi chú:</strong> ${order.note}</div>` : ''}
-                    <div class="small text-muted">
+                    <div class="small text-muted mb-2">
                         <i class="fa-regular fa-credit-card me-1"></i> <strong>Phương thức:</strong> ${order.paymentMethod === 'BANKING' ? 'Cổng VNPAY' : 'COD (Tiền mặt)'}
                     </div>
+                    ${itemsList ? `<ul class="list-unstyled bg-light rounded-3 p-2 mb-2">${itemsList}</ul>` : ''}
+                    ${timelineParts.length > 0 ? `<div class="small text-muted"><i class="fa-solid fa-timeline me-1 text-danger"></i> ${timelineParts.join(' &bull; ')}</div>` : ''}
                 </div>
                 <div class="d-flex justify-content-between align-items-center pt-3 border-top">
-                    <span class="text-muted small">Tổng thanh toán:</span>
+                    <span class="text-muted small">Tổng thanh toán${discount > 0 ? ` (Đã giảm ${discount.toLocaleString('vi-VN')} đ)` : ''}:</span>
                     <span class="fw-bold text-danger fs-5">${total.toLocaleString('vi-VN')} đ</span>
                 </div>
             `;

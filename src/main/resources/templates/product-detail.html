@@ -85,7 +85,9 @@
 
                 <div class="mb-3 text-muted">
                     <span><i class="fa-solid fa-boxes-stacked me-1 text-secondary"></i> Trạng thái kho: </span>
-                    <span class="fw-semibold text-dark" th:text="${product.stock} + ' sản phẩm có sẵn'"></span>
+                    <span class="fw-semibold"
+                          th:classappend="${product.stock > 0 ? 'text-dark' : 'text-danger'}"
+                          th:text="${product.stock > 0 ? product.stock + ' sản phẩm có sẵn' : 'Hết hàng'}"></span>
                 </div>
 
                 <div class="mb-4">
@@ -95,13 +97,21 @@
                     </p>
                 </div>
 
+                <div id="stockWarningBox" class="alert alert-warning py-2 px-3 small d-none mb-2"></div>
+
                 <div class="mt-auto pt-3 border-top d-flex gap-3">
-                    <input type="number" id="productQuantity" class="form-control text-center" value="1" min="1" th:max="${product.stock}" style="width: 80px;" aria-label="Số lượng sản phẩm">
+                    <input type="number" id="productQuantity" class="form-control text-center"
+                           value="1" min="1" th:max="${product.stock}"
+                           th:disabled="${product.stock <= 0}"
+                           oninput="validateStockInput()"
+                           style="width: 80px;" aria-label="Số lượng sản phẩm">
                     <button class="btn btn-primary-custom flex-grow-1 rounded-pill py-2"
                             id="btnAddToCart"
                             th:attr="data-product-id=${product.id}"
+                            th:disabled="${product.stock <= 0}"
                             onclick="addToCart(this)">
-                        <i class="fa-solid fa-cart-plus me-1"></i> Thêm vào giỏ hàng
+                        <i class="fa-solid fa-cart-plus me-1"></i>
+                        <span th:text="${product.stock > 0 ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}">Thêm vào giỏ hàng</span>
                     </button>
                 </div>
             </div>
@@ -130,8 +140,14 @@
             </div>
         </div>
 
+        <!-- Thông báo điều kiện đánh giá -->
+        <div id="reviewEligibilityNotice" class="alert alert-info border-0 rounded-4 small d-none mb-4">
+            <i class="fa-solid fa-circle-info me-1"></i>
+            <span id="reviewEligibilityText">Chỉ khách hàng đã mua và nhận hàng thành công sản phẩm này mới có thể gửi đánh giá.</span>
+        </div>
+
         <!-- Form gửi đánh giá -->
-        <div class="border p-3 rounded-4 mb-4 bg-white">
+        <div id="reviewFormContainer" class="border p-3 rounded-4 mb-4 bg-white">
             <h6 class="fw-bold mb-2">Viết đánh giá của bạn</h6>
             <div class="d-flex align-items-center mb-2">
                 <span class="me-3 small text-muted">Chất lượng:</span>
@@ -166,10 +182,65 @@
     </div>
 </footer>
 
+<div th:replace="~{ai-chat :: chatWidget}"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script th:inline="javascript">
     const currentProductId = /*[[${product.id}]]*/ 0;
+    const currentProductStock = /*[[${product.stock}]]*/ 0;
     let selectedRating = 5;
+
+    function validateStockInput() {
+        const qtyInput = document.getElementById('productQuantity');
+        const warningBox = document.getElementById('stockWarningBox');
+        const val = parseInt(qtyInput.value);
+        if (currentProductStock <= 0) {
+            warningBox.innerText = 'Sản phẩm hiện đang hết hàng (còn 0 sản phẩm trong kho).';
+            warningBox.classList.remove('d-none');
+            return false;
+        }
+        if (!isNaN(val) && val > currentProductStock) {
+            warningBox.innerText = `Số lượng bạn chọn (${val}) vượt quá tồn kho! Trong kho chỉ còn ${currentProductStock} sản phẩm.`;
+            warningBox.classList.remove('d-none');
+            return false;
+        }
+        warningBox.classList.add('d-none');
+        return true;
+    }
+
+    async function checkReviewEligibility() {
+        const noticeEl = document.getElementById('reviewEligibilityNotice');
+        const textEl = document.getElementById('reviewEligibilityText');
+        const formEl = document.getElementById('reviewFormContainer');
+
+        const token = localStorage.getItem('token');
+        const userStr = localStorage.getItem('user');
+        if (!token || !userStr) {
+            formEl.classList.add('d-none');
+            textEl.innerHTML = 'Vui lòng <a href="/login" class="fw-bold text-decoration-underline">đăng nhập</a> và mua nhận hàng thành công để đánh giá sản phẩm.';
+            noticeEl.classList.remove('d-none');
+            return;
+        }
+
+        const user = JSON.parse(userStr);
+        const userId = user.id || user.userId;
+        try {
+            const res = await fetch(`/api/reviews/can-review?userId=${userId}&productId=${currentProductId}`);
+            if (res.ok) {
+                const data = await res.json();
+                if (data.canReview) {
+                    formEl.classList.remove('d-none');
+                    noticeEl.classList.add('d-none');
+                } else {
+                    formEl.classList.add('d-none');
+                    textEl.innerText = 'Bạn chỉ có thể viết đánh giá sau khi đã đặt mua và nhận hàng thành công sản phẩm này.';
+                    noticeEl.classList.remove('d-none');
+                }
+            }
+        } catch (e) {
+            console.error('Lỗi kiểm tra quyền đánh giá:', e);
+        }
+    }
 
     const RATING_DESC = {
         1: '1 sao - Rất tệ',
@@ -316,7 +387,25 @@
         const user = JSON.parse(userStr);
         const userId = user.id || user.userId;
         const productId = buttonElement.getAttribute('data-product-id');
-        const quantity = parseInt(document.getElementById('productQuantity').value) || 1;
+        const qtyInput = document.getElementById('productQuantity');
+        const quantity = parseInt(qtyInput.value) || 1;
+        const warningBox = document.getElementById('stockWarningBox');
+
+        if (currentProductStock <= 0) {
+            warningBox.innerText = 'Sản phẩm đã hết hàng (còn 0 sản phẩm trong kho).';
+            warningBox.classList.remove('d-none');
+            alert('Sản phẩm đã hết hàng (còn 0 sản phẩm trong kho).');
+            return;
+        }
+
+        if (quantity > currentProductStock) {
+            const msg = `Số lượng vượt quá tồn kho! Trong kho chỉ còn ${currentProductStock} sản phẩm.`;
+            warningBox.innerText = msg;
+            warningBox.classList.remove('d-none');
+            qtyInput.value = currentProductStock;
+            alert(msg);
+            return;
+        }
 
         const url = `/api/cart/add?userId=${userId}&productId=${productId}&quantity=${quantity}`;
 
@@ -329,12 +418,15 @@
             });
 
             if (res.ok) {
+                warningBox.classList.add('d-none');
                 if (confirm('Thêm vào giỏ hàng thành công! Bạn có muốn đến giỏ hàng ngay?')) {
                     window.location.href = '/cart';
                 }
             } else {
                 const errText = await res.text();
-                alert('Lỗi (' + res.status + '): ' + errText);
+                warningBox.innerText = errText || `Trong kho chỉ còn ${currentProductStock} sản phẩm.`;
+                warningBox.classList.remove('d-none');
+                alert(errText || `Trong kho chỉ còn ${currentProductStock} sản phẩm.`);
             }
         } catch (err) {
             console.error('Lỗi kết nối:', err);
@@ -345,6 +437,7 @@
     window.onload = function() {
         setRating(5);
         loadReviews();
+        checkReviewEligibility();
     };
 </script>
 </body>

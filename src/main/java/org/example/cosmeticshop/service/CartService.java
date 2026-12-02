@@ -47,13 +47,17 @@ public class CartService {
             throw new IllegalArgumentException("Số lượng thêm phải lớn hơn 0");
         }
         if (product.getStock() != null && product.getStock() < quantity) {
-            throw new IllegalArgumentException("Sản phẩm tồn kho không đủ");
+            throw new IllegalArgumentException("Sản phẩm tồn kho không đủ (trong kho chỉ còn " + product.getStock() + " sản phẩm)");
         }
 
         for (CartItem item : memoryItems) {
             if (item.getProduct() != null && item.getProduct().getId() != null &&
                     item.getProduct().getId().equals(product.getId())) {
-                item.setQuantity(item.getQuantity() + quantity);
+                int newQty = item.getQuantity() + quantity;
+                if (product.getStock() != null && product.getStock() < newQty) {
+                    throw new IllegalArgumentException("Số lượng vượt quá tồn kho! Trong kho chỉ còn " + product.getStock() + " sản phẩm (trong giỏ đã có " + item.getQuantity() + ").");
+                }
+                item.setQuantity(newQty);
                 return;
             }
         }
@@ -102,8 +106,12 @@ public class CartService {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm ID: " + productId));
 
+        if (product.getStock() <= 0) {
+            throw new IllegalArgumentException("Sản phẩm '" + product.getName() + "' đã hết hàng (còn 0 sản phẩm trong kho)");
+        }
+
         if (product.getStock() < quantity) {
-            throw new IllegalArgumentException("Sản phẩm tồn kho không đủ (chỉ còn " + product.getStock() + ")");
+            throw new IllegalArgumentException("Số lượng vượt quá tồn kho! Trong kho chỉ còn " + product.getStock() + " sản phẩm.");
         }
 
         Cart cart = getCartByUserId(userId);
@@ -116,7 +124,7 @@ public class CartService {
             CartItem item = existingItem.get();
             int newQuantity = item.getQuantity() + quantity;
             if (product.getStock() < newQuantity) {
-                throw new IllegalArgumentException("Số lượng vượt quá tồn kho");
+                throw new IllegalArgumentException("Số lượng vượt quá tồn kho! Trong kho chỉ còn " + product.getStock() + " sản phẩm (trong giỏ đã có " + item.getQuantity() + ").");
             }
             item.setQuantity(newQuantity);
         } else {
@@ -141,7 +149,7 @@ public class CartService {
                     .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm ID: " + productId));
 
             if (product.getStock() < quantity) {
-                throw new IllegalArgumentException("Tồn kho chỉ còn " + product.getStock());
+                throw new IllegalArgumentException("Số lượng vượt quá tồn kho! Trong kho chỉ còn " + product.getStock() + " sản phẩm.");
             }
 
             for (CartItem item : cart.getItems()) {

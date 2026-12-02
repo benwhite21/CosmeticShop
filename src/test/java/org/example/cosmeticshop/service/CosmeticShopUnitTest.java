@@ -5,12 +5,14 @@ import org.example.cosmeticshop.dto.OrderRequest;
 import org.example.cosmeticshop.dto.RegisterRequest;
 import org.example.cosmeticshop.entity.*;
 import org.example.cosmeticshop.repository.*;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -37,16 +39,20 @@ class CosmeticShopUnitTest {
     @InjectMocks private CartService cartService;
     @InjectMocks private OrderService orderService;
 
+    @BeforeEach
+    void wireDependencies() {
+        ReflectionTestUtils.setField(orderService, "cartService", cartService);
+    }
+
     // ==================== 1. f_auth_login - UserService.login (5 TCs) ====================
     @Test @DisplayName("UTCID01 - Đăng nhập với Email null")
     void testLogin_EmailNull() {
-        assertThrows(NullPointerException.class,
+        assertThrows(IllegalArgumentException.class,
                 () -> userService.login(null, "123456"));
     }
 
     @Test @DisplayName("UTCID02 - Đăng nhập với Email rỗng")
     void testLogin_EmailEmpty() {
-        when(userRepository.findByEmail("")).thenReturn(Optional.empty());
         assertThrows(IllegalArgumentException.class,
                 () -> userService.login("", "123456"));
     }
@@ -85,7 +91,7 @@ class CosmeticShopUnitTest {
     // ==================== 2. f_user_register - UserService.register (5 TCs) ====================
     @Test @DisplayName("UTCID06 - RegisterRequest null")
     void testRegister_NullRequest() {
-        assertThrows(NullPointerException.class, () -> userService.register((RegisterRequest) null));
+        assertThrows(IllegalArgumentException.class, () -> userService.register((RegisterRequest) null));
     }
 
     @Test @DisplayName("UTCID07 - Đăng ký với Email đã tồn tại")
@@ -133,11 +139,17 @@ class CosmeticShopUnitTest {
                 () -> productService.addProduct("Son môi", "son-moi", "Mô tả", -10000, 10, "Son"));
     }
 
-    @Test @DisplayName("UTCID12 - Thêm sản phẩm với giá biên = 0")
+    @Test @DisplayName("UTCID12 - Thêm sản phẩm với giá biên = 0 bị từ chối")
     void testAddProduct_ZeroPrice() {
-        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
-        Product p = productService.addProduct("Quà tặng", "qua-tang", "Mô tả", 0, 5, "Quà");
-        assertEquals(BigDecimal.valueOf(0.0), p.getPrice());
+        assertThrows(IllegalArgumentException.class,
+                () -> productService.addProduct("Quà tặng", "qua-tang", "Mô tả", 0, 5, "Quà"));
+    }
+
+    @Test @DisplayName("UTCID12B - Thêm sản phẩm trùng tên bị từ chối")
+    void testAddProduct_DuplicateName() {
+        when(productRepository.existsByNameIgnoreCase("Son môi M.A.C")).thenReturn(true);
+        assertThrows(IllegalArgumentException.class,
+                () -> productService.addProduct("Son môi M.A.C", "son-mac", "Mô tả", 250000, 10, "Son"));
     }
 
     @Test @DisplayName("UTCID13 - Thêm sản phẩm hợp lệ thành công")
@@ -267,7 +279,7 @@ class CosmeticShopUnitTest {
 
         Order order = orderService.createOrder(1L, "Khánh", "0912345678", "Hà Nội", PaymentMethod.COD, List.of(item));
         assertEquals(OrderStatus.PENDING, order.getStatus());
-        assertEquals(BigDecimal.valueOf(400000), order.getTotalAmount());
+        assertEquals(400000.0, order.getTotalAmount());
         assertEquals(8, p.getStock());
     }
 
@@ -323,5 +335,26 @@ class CosmeticShopUnitTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> orderService.placeOrder(1L, req));
+    }
+
+    @Test @DisplayName("UTCID26 - Không cho hủy đơn khi đang giao (SHIPPING) hoặc đã thanh toán VNPAY")
+    void testCancelOrder_BlockedWhenShippingOrBankingConfirmed() {
+        Order shippingOrder = new Order();
+        shippingOrder.setId(2L);
+        shippingOrder.setStatus(OrderStatus.SHIPPING);
+        shippingOrder.setPaymentMethod(PaymentMethod.COD);
+
+        when(orderRepository.findById(2L)).thenReturn(Optional.of(shippingOrder));
+        assertThrows(IllegalStateException.class,
+                () -> orderService.updateOrderStatus(2L, OrderStatus.CANCELLED));
+
+        Order bankingConfirmedOrder = new Order();
+        bankingConfirmedOrder.setId(3L);
+        bankingConfirmedOrder.setStatus(OrderStatus.CONFIRMED);
+        bankingConfirmedOrder.setPaymentMethod(PaymentMethod.BANKING);
+
+        when(orderRepository.findById(3L)).thenReturn(Optional.of(bankingConfirmedOrder));
+        assertThrows(IllegalStateException.class,
+                () -> orderService.updateOrderStatus(3L, OrderStatus.CANCELLED));
     }
 }

@@ -36,6 +36,7 @@
     <div class="row g-4">
         <!-- Cột trái: Danh sách sản phẩm trong giỏ hàng -->
         <div class="col-lg-8">
+            <div id="cartStockAlert" class="alert alert-warning d-none rounded-4 small mb-3" role="alert"></div>
             <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
                 <div class="table-responsive">
                     <table class="table align-middle mb-0">
@@ -75,14 +76,21 @@
                     <input type="text" class="form-control" id="orderNote" placeholder="Ví dụ: Giao giờ hành chính">
                 </div>
 
-                <!-- Áp dụng Coupon -->
+                <!-- Áp dụng Voucher -->
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Mã giảm giá (Coupon)</label>
+                    <label class="form-label small fw-semibold"><i class="fa-solid fa-ticket text-danger me-1"></i>Mã giảm giá (Voucher)</label>
                     <div class="input-group">
-                        <input type="text" class="form-control text-uppercase" id="couponCode" placeholder="Nhập mã coupon...">
+                        <input type="text" class="form-control text-uppercase" id="couponCode" placeholder="Nhập mã voucher...">
                         <button class="btn btn-outline-danger" type="button" onclick="applyCoupon()">Áp dụng</button>
+                        <button class="btn btn-outline-secondary d-none" id="clearCouponBtn" type="button" onclick="clearCoupon()" title="Hủy mã">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
                     </div>
                     <small id="couponMessage" class="d-block mt-1"></small>
+                    <div id="availableVouchersBox" class="mt-2 d-none">
+                        <small class="text-muted d-block mb-1" style="font-size: 0.78rem;">Voucher có sẵn (bấm để chọn):</small>
+                        <div id="availableVouchersList" class="d-flex flex-wrap gap-1"></div>
+                    </div>
                 </div>
 
                 <!-- Phương thức thanh toán -->
@@ -126,10 +134,14 @@
     </div>
 </div>
 
+<div th:replace="~{ai-chat :: chatWidget}"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     let currentCart = null;
+    let currentSubtotal = 0;
     let discountAmount = 0;
+    let appliedCouponData = null;
     const token = localStorage.getItem('token');
     const userStr = localStorage.getItem('user');
     const user = userStr ? JSON.parse(userStr) : null;
@@ -138,6 +150,54 @@
     if (!token || !userId) {
         alert('Vui lòng đăng nhập để xem giỏ hàng!');
         window.location.href = '/login';
+    }
+
+    function showStockAlert(msg) {
+        const alertBox = document.getElementById('cartStockAlert');
+        alertBox.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-1"></i> ${msg}`;
+        alertBox.classList.remove('d-none');
+    }
+
+    function hideStockAlert() {
+        document.getElementById('cartStockAlert').classList.add('d-none');
+    }
+
+    async function loadAvailableVouchers() {
+        try {
+            const res = await fetch('/api/coupons/available');
+            if (res.ok) {
+                const vouchers = await res.json();
+                const box = document.getElementById('availableVouchersBox');
+                const list = document.getElementById('availableVouchersList');
+                if (!vouchers || vouchers.length === 0) {
+                    box.classList.add('d-none');
+                    return;
+                }
+                box.classList.remove('d-none');
+                list.innerHTML = '';
+                vouchers.forEach(v => {
+                    const desc = v.discountType === 'PERCENT'
+                        ? `-${Number(v.discountValue)}%`
+                        : `-${Number(v.discountValue).toLocaleString('vi-VN')}đ`;
+                    const minNote = v.minOrderAmount && Number(v.minOrderAmount) > 0
+                        ? ` (Đơn từ ${Number(v.minOrderAmount).toLocaleString('vi-VN')}đ)`
+                        : '';
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'btn btn-sm btn-outline-danger rounded-pill py-0 px-2';
+                    btn.style.fontSize = '0.75rem';
+                    btn.title = `${v.code} ${desc}${minNote}`;
+                    btn.innerText = `${v.code} (${desc})`;
+                    btn.onclick = () => {
+                        document.getElementById('couponCode').value = v.code;
+                        applyCoupon();
+                    };
+                    list.appendChild(btn);
+                });
+            }
+        } catch (e) {
+            console.error('Lỗi tải voucher:', e);
+        }
     }
 
     async function loadCart() {
@@ -164,6 +224,8 @@
         if (!currentCart || !currentCart.items || currentCart.items.length === 0) {
             document.getElementById('emptyCart').classList.remove('d-none');
             document.getElementById('checkoutBtn').disabled = true;
+            currentSubtotal = 0;
+            clearCoupon(true);
             updateTotals(0);
             return;
         }
@@ -177,6 +239,7 @@
             const productId = prod.id || item.productId;
             const productName = prod.name || item.productName || 'Mỹ phẩm chính hãng';
             const price = Number(prod.price != null ? prod.price : (item.price || 0));
+            const stock = prod.stock != null ? prod.stock : 0;
             const imageUrl = prod.imageUrl || item.imageUrl || 'https://placehold.co/65x65?text=SP';
 
             const itemTotal = price * item.quantity;
@@ -189,11 +252,16 @@
                         <img src="${imageUrl}" class="product-thumb me-3" alt="Ảnh">
                         <div>
                             <h6 class="mb-0 fw-semibold text-truncate" style="max-width: 260px;">${productName}</h6>
+                            <small class="${stock > 0 ? 'text-muted' : 'text-danger fw-semibold'}" style="font-size: 0.78rem;">
+                                Kho còn: <strong>${stock}</strong> sản phẩm
+                            </small>
                         </div>
                     </div>
                 </td>
                 <td class="text-center" style="width: 120px;">
-                    <input type="number" class="form-control form-control-sm text-center" value="${item.quantity}" min="1" onchange="updateQty(${productId}, this.value)">
+                    <input type="number" class="form-control form-control-sm text-center"
+                           value="${item.quantity}" min="1" max="${stock}"
+                           onchange="updateQty(${productId}, this.value, ${stock})">
                 </td>
                 <td class="text-end fw-semibold text-muted">${price.toLocaleString('vi-VN')} đ</td>
                 <td class="text-end fw-bold text-danger">${itemTotal.toLocaleString('vi-VN')} đ</td>
@@ -206,7 +274,37 @@
             tbody.appendChild(tr);
         });
 
+        currentSubtotal = subtotal;
+        recalculateCouponDiscount();
         updateTotals(subtotal);
+    }
+
+    function recalculateCouponDiscount() {
+        const msg = document.getElementById('couponMessage');
+        if (!appliedCouponData) {
+            discountAmount = 0;
+            return;
+        }
+        const minAmt = appliedCouponData.minOrderAmount ? Number(appliedCouponData.minOrderAmount) : 0;
+        if (currentSubtotal < minAmt) {
+            discountAmount = 0;
+            msg.className = 'd-block mt-1 text-danger small';
+            msg.innerText = `Đơn hàng cần tối thiểu ${minAmt.toLocaleString('vi-VN')} đ để áp dụng mã ${appliedCouponData.code}.`;
+            return;
+        }
+        if (appliedCouponData.discountType === 'PERCENT') {
+            discountAmount = Math.round(currentSubtotal * Number(appliedCouponData.discountValue) / 100);
+            if (appliedCouponData.maxDiscountAmount != null && discountAmount > Number(appliedCouponData.maxDiscountAmount)) {
+                discountAmount = Number(appliedCouponData.maxDiscountAmount);
+            }
+        } else {
+            discountAmount = Number(appliedCouponData.discountValue || 0);
+        }
+        if (discountAmount > currentSubtotal) {
+            discountAmount = currentSubtotal;
+        }
+        msg.className = 'd-block mt-1 text-success small';
+        msg.innerText = `Áp dụng mã ${appliedCouponData.code} thành công! Giảm ${discountAmount.toLocaleString('vi-VN')} đ`;
     }
 
     function updateTotals(subtotal) {
@@ -216,17 +314,37 @@
         document.getElementById('totalPriceText').innerText = finalTotal.toLocaleString('vi-VN') + ' đ';
     }
 
-    async function updateQty(productId, quantity) {
+    async function updateQty(productId, quantity, stock) {
         const qty = parseInt(quantity);
-        if (qty <= 0) {
+        if (isNaN(qty) || qty <= 0) {
             removeItem(productId);
             return;
         }
-        await fetch(`/api/cart/update?userId=${userId}&productId=${productId}&quantity=${qty}`, {
-            method: 'PUT',
-            headers: { 'Authorization': 'Bearer ' + token }
-        });
-        loadCart();
+        if (stock != null && qty > stock) {
+            const msg = `Số lượng bạn chọn (${qty}) vượt quá tồn kho! Trong kho chỉ còn ${stock} sản phẩm.`;
+            showStockAlert(msg);
+            alert(msg);
+            await loadCart();
+            return;
+        }
+        try {
+            const res = await fetch(`/api/cart/update?userId=${userId}&productId=${productId}&quantity=${qty}`, {
+                method: 'PUT',
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (res.ok) {
+                hideStockAlert();
+                currentCart = await res.json();
+                renderCart();
+            } else {
+                const errMsg = await res.text();
+                showStockAlert(errMsg || `Trong kho chỉ còn ${stock} sản phẩm.`);
+                alert(errMsg || `Trong kho chỉ còn ${stock} sản phẩm.`);
+                await loadCart();
+            }
+        } catch (e) {
+            alert('Lỗi kết nối máy chủ!');
+        }
     }
 
     async function removeItem(productId) {
@@ -235,29 +353,52 @@
             method: 'PUT',
             headers: { 'Authorization': 'Bearer ' + token }
         });
+        hideStockAlert();
         loadCart();
+    }
+
+    function clearCoupon(silent = false) {
+        appliedCouponData = null;
+        discountAmount = 0;
+        document.getElementById('clearCouponBtn').classList.add('d-none');
+        if (!silent) {
+            document.getElementById('couponCode').value = '';
+            document.getElementById('couponMessage').innerText = '';
+            updateTotals(currentSubtotal);
+        }
     }
 
     async function applyCoupon() {
         const code = document.getElementById('couponCode').value.trim();
         const msg = document.getElementById('couponMessage');
-        if (!code) return;
+        if (!code) {
+            msg.className = 'd-block mt-1 text-danger small';
+            msg.innerText = 'Vui lòng nhập mã voucher!';
+            return;
+        }
 
         try {
-            const res = await fetch(`/api/coupons/apply?code=${encodeURIComponent(code)}`, {
+            const res = await fetch(`/api/coupons/apply?code=${encodeURIComponent(code)}&userId=${userId}&orderAmount=${currentSubtotal}`, {
                 method: 'POST',
                 headers: { 'Authorization': 'Bearer ' + token }
             });
             if (res.ok) {
-                const coupon = await res.json();
-                discountAmount = coupon.discountValue || 0;
+                const data = await res.json();
+                appliedCouponData = data;
+                discountAmount = Number(data.discountAmount || 0);
+                document.getElementById('couponCode').value = data.code || code.toUpperCase();
+                document.getElementById('clearCouponBtn').classList.remove('d-none');
                 msg.className = 'd-block mt-1 text-success small';
-                msg.innerText = `Áp dụng mã ${code} thành công! Giảm ${discountAmount.toLocaleString('vi-VN')} đ`;
-                loadCart();
+                msg.innerText = `Áp dụng mã ${data.code || code} thành công! Giảm ${discountAmount.toLocaleString('vi-VN')} đ`;
+                updateTotals(currentSubtotal);
             } else {
                 const txt = await res.text();
+                appliedCouponData = null;
+                discountAmount = 0;
+                document.getElementById('clearCouponBtn').classList.add('d-none');
                 msg.className = 'd-block mt-1 text-danger small';
                 msg.innerText = txt || 'Mã giảm giá không hợp lệ!';
+                updateTotals(currentSubtotal);
             }
         } catch (e) {
             msg.className = 'd-block mt-1 text-danger small';
@@ -326,7 +467,10 @@
         }
     }
 
-    window.onload = loadCart;
+    window.onload = function() {
+        loadCart();
+        loadAvailableVouchers();
+    };
 </script>
 </body>
 </html>

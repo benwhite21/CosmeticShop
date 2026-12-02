@@ -1,11 +1,14 @@
 package org.example.cosmeticshop.dto;
 
+import org.example.cosmeticshop.entity.PaymentMethod;
+
 public class OrderRequest {
     private String customerName;
     private String phone;
     private String shippingAddress;
     private String note;
     private String couponCode;
+    private PaymentMethod paymentMethod;
 
     public OrderRequest() {}
 
@@ -62,5 +65,13 @@ public class OrderRequest {
 
     public void setCouponCode(String couponCode) {
         this.couponCode = couponCode;
+    }
+
+    public PaymentMethod getPaymentMethod() {
+        return paymentMethod;
+    }
+
+    public void setPaymentMethod(PaymentMethod paymentMethod) {
+        this.paymentMethod = paymentMethod;
     }
 }

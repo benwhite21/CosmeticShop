@@ -96,6 +96,10 @@ public class HomeController {
     public String adminProductsPage() {
         return "admin-products";
     }
+    @GetMapping("/admin/coupons")
+    public String adminCouponsPage() {
+        return "admin-coupons";
+    }
     @GetMapping({"/admin", "/admin/dashboard"})
     public String adminDashboardPage() {
         return "admin-dashboard";

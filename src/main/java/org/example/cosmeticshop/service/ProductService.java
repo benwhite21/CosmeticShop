@@ -37,16 +37,24 @@ public class ProductService {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Tên sản phẩm không được để trống");
         }
-        if (price < 0) {
-            throw new IllegalArgumentException("Giá sản phẩm phải lớn hơn hoặc bằng 0");
+        String trimmedName = name.trim();
+        if (price <= 0) {
+            throw new IllegalArgumentException("Giá sản phẩm phải lớn hơn 0đ");
         }
         if (stock < 0) {
             throw new IllegalArgumentException("Số lượng tồn kho không được âm");
         }
+        if (productRepository != null) {
+            if (productRepository.existsByNameIgnoreCase(trimmedName)) {
+                throw new IllegalArgumentException("Sản phẩm '" + trimmedName + "' đã tồn tại");
+            }
+        } else if (memoryProducts.stream().anyMatch(p -> p.getName() != null && p.getName().trim().equalsIgnoreCase(trimmedName))) {
+            throw new IllegalArgumentException("Sản phẩm '" + trimmedName + "' đã tồn tại");
+        }
 
         Product product = new Product();
         product.setId(idGen.getAndIncrement());
-        product.setName(name);
+        product.setName(trimmedName);
         product.setSlug(slug);
         product.setDescription(description);
         product.setPrice(BigDecimal.valueOf(price));

@@ -72,7 +72,8 @@ public class SecurityConfig {
                                 "/api/products/**",
                                 "/api/categories/**",
                                 "/api/brands/**",
-                                "/api/reviews/**"
+                                "/api/reviews/**",
+                                "/api/coupons/available"
                         ).permitAll()
 
                         // 5. API đơn hàng & giỏ hàng: cho phép người dùng/admin có token thực thi

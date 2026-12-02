@@ -16,6 +16,13 @@ public class OrderAdminDto {
     private BigDecimal discountAmount;
     private OrderStatus status;
     private LocalDateTime createdAt;
+    private LocalDateTime confirmedAt;
+    private LocalDateTime shippingAt;
+    private LocalDateTime deliveredAt;
+    private LocalDateTime cancelledAt;
+    private LocalDateTime updatedAt;
+    private String note;
+    private String couponCode;
 
     public OrderAdminDto() {}
 
@@ -34,6 +41,22 @@ public class OrderAdminDto {
         this.discountAmount = discountAmount;
         this.status = status;
         this.createdAt = createdAt;
+    }
+
+    public OrderAdminDto(Long id, String orderCode, String customerName, String phone,
+                         String shippingAddress, String paymentMethod, BigDecimal totalAmount,
+                         BigDecimal finalAmount, BigDecimal discountAmount, OrderStatus status,
+                         LocalDateTime createdAt, LocalDateTime confirmedAt, LocalDateTime shippingAt,
+                         LocalDateTime deliveredAt, LocalDateTime cancelledAt, LocalDateTime updatedAt,
+                         String note, String couponCode) {
+        this(id, orderCode, customerName, phone, shippingAddress, paymentMethod, totalAmount, finalAmount, discountAmount, status, createdAt);
+        this.confirmedAt = confirmedAt;
+        this.shippingAt = shippingAt;
+        this.deliveredAt = deliveredAt;
+        this.cancelledAt = cancelledAt;
+        this.updatedAt = updatedAt;
+        this.note = note;
+        this.couponCode = couponCode;
     }
 
     public Long getId() { return id; }
@@ -68,4 +91,25 @@ public class OrderAdminDto {
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public LocalDateTime getConfirmedAt() { return confirmedAt; }
+    public void setConfirmedAt(LocalDateTime confirmedAt) { this.confirmedAt = confirmedAt; }
+
+    public LocalDateTime getShippingAt() { return shippingAt; }
+    public void setShippingAt(LocalDateTime shippingAt) { this.shippingAt = shippingAt; }
+
+    public LocalDateTime getDeliveredAt() { return deliveredAt; }
+    public void setDeliveredAt(LocalDateTime deliveredAt) { this.deliveredAt = deliveredAt; }
+
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
+
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getNote() { return note; }
+    public void setNote(String note) { this.note = note; }
+
+    public String getCouponCode() { return couponCode; }
+    public void setCouponCode(String couponCode) { this.couponCode = couponCode; }
 }

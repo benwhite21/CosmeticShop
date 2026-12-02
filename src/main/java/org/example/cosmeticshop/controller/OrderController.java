@@ -63,7 +63,14 @@ public class OrderController {
                     finalAmt,
                     discount,
                     o.getStatus(),
-                    o.getCreatedAt()
+                    o.getCreatedAt(),
+                    o.getConfirmedAt(),
+                    o.getShippingAt(),
+                    o.getDeliveredAt(),
+                    o.getCancelledAt(),
+                    o.getUpdatedAt(),
+                    o.getNote(),
+                    o.getCoupon() != null ? o.getCoupon().getCode() : null
             );
         }).toList();
 
@@ -85,8 +92,12 @@ public class OrderController {
     // Cập nhật trạng thái đơn hàng
     @PutMapping({"/admin/orders/{orderId}/status", "/orders/{orderId}/status"})
     public ResponseEntity<?> updateOrderStatus(@PathVariable Long orderId, @RequestParam OrderStatus status) {
-        Order order = orderService.updateOrderStatus(orderId, status);
-        return ResponseEntity.ok(Map.of("message", "Cập nhật trạng thái thành công!", "status", order.getStatus()));
+        try {
+            Order order = orderService.updateOrderStatus(orderId, status);
+            return ResponseEntity.ok(Map.of("message", "Cập nhật trạng thái thành công!", "status", order.getStatus()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 
     // Chuyển đổi an toàn Double/BigDecimal sang BigDecimal cho DTO

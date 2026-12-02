@@ -4,7 +4,6 @@ import org.example.cosmeticshop.dto.TopSellingProductDTO;
 import org.example.cosmeticshop.entity.Order;
 import org.example.cosmeticshop.entity.OrderStatus;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -26,10 +25,18 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     long countByStatus(OrderStatus status);
 
-    @Query("SELECT new org.example.cosmeticshop.dto.TopSellingProductDTO(oi.product.id, oi.productName, SUM(oi.quantity)) " +
+    @Query("SELECT new org.example.cosmeticshop.dto.TopSellingProductDTO(oi.product.id, oi.productName, SUM(oi.quantity)) "
+            +
             "FROM OrderItem oi JOIN oi.order o " +
             "WHERE o.status != :excludeStatus " +
             "GROUP BY oi.product.id, oi.productName " +
             "ORDER BY SUM(oi.quantity) DESC")
-    List<TopSellingProductDTO> findTopSellingProducts(@Param("excludeStatus") OrderStatus excludeStatus, Pageable pageable);
+    List<TopSellingProductDTO> findTopSellingProducts(@Param("excludeStatus") OrderStatus excludeStatus,
+            Pageable pageable);
+
+    @Query("SELECT COUNT(o) > 0 FROM Order o JOIN o.items oi " +
+            "WHERE o.user.id = :userId AND oi.product.id = :productId AND o.status = :status")
+    boolean existsPurchasedProductWithStatus(@Param("userId") Long userId,
+            @Param("productId") Long productId,
+            @Param("status") OrderStatus status);
 }

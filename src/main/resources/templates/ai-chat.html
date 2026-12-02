@@ -4,7 +4,6 @@
 
 <div th:fragment="chatWidget">
   <style>
-    /* Nút bong bóng mở chat ở góc dưới bên phải */
     #ai-chat-toggle {
       position: fixed;
       bottom: 24px;
@@ -12,10 +11,10 @@
       width: 58px;
       height: 58px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #e84393, #fd79a8);
+      background: linear-gradient(135deg, #e85a71, #ff7eb3);
       color: #fff;
       border: none;
-      box-shadow: 0 6px 18px rgba(232, 67, 147, 0.35);
+      box-shadow: 0 6px 18px rgba(232, 90, 113, 0.4);
       cursor: pointer;
       font-size: 24px;
       z-index: 9999;
@@ -27,81 +26,89 @@
     #ai-chat-toggle:hover {
       transform: scale(1.08);
     }
-
-    /* Khung cửa sổ chat */
     #ai-chat-box {
       position: fixed;
       bottom: 94px;
       right: 24px;
-      width: 360px;
-      max-width: calc(100vw - 32px);
-      height: 490px;
+      width: 390px;
+      max-width: calc(100vw - 28px);
+      height: 540px;
+      max-height: calc(100vh - 115px);
       background: #fff;
       border-radius: 16px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
       display: none;
       flex-direction: column;
       overflow: hidden;
       z-index: 9999;
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      border: 1px solid #f3e6ec;
+      border: 1px solid #ffe0e6;
     }
     #ai-chat-box.open {
       display: flex;
     }
-
-    /* Header */
     .ai-chat-header {
-      background: linear-gradient(135deg, #e84393, #fd79a8);
+      background: linear-gradient(135deg, #e85a71, #ff7eb3);
       color: #fff;
-      padding: 14px 16px;
+      padding: 12px 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    .ai-chat-header h4 {
+    .ai-chat-header h6 {
       margin: 0;
+      font-weight: 700;
       font-size: 15px;
-      font-weight: 600;
     }
-    .ai-chat-header span {
-      font-size: 11px;
-      opacity: 0.9;
+    .ai-chat-header small {
+      font-size: 11.5px;
+      opacity: 0.92;
     }
-    #ai-chat-close {
-      background: transparent;
-      border: none;
-      color: #fff;
-      font-size: 20px;
-      cursor: pointer;
-      line-height: 1;
-    }
-
-    /* Thanh chọn loại da */
-    .ai-skin-bar {
-      padding: 8px 12px;
-      background: #fff5f8;
-      border-bottom: 1px solid #f3e6ec;
+    .ai-header-actions {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 12px;
+    }
+    #ai-chat-clear, #ai-chat-close {
+      background: transparent;
+      border: none;
+      color: #fff;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+      line-height: 1;
+    }
+    #ai-chat-clear:hover, #ai-chat-close:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+    #ai-chat-clear {
+      font-size: 13px;
+    }
+    #ai-chat-close {
+      font-size: 18px;
+    }
+    .ai-skin-bar {
+      padding: 8px 12px;
+      background: #fff5f7;
+      border-bottom: 1px solid #ffe0e6;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
       color: #555;
     }
     .ai-skin-bar select {
       flex: 1;
       padding: 4px 8px;
       border-radius: 6px;
-      border: 1px solid #e0c4d0;
-      font-size: 12px;
+      border: 1px solid #f3c2cc;
+      font-size: 12.5px;
       outline: none;
       background: #fff;
     }
-
-    /* Khu vực tin nhắn */
     #ai-chat-messages {
       flex: 1;
-      padding: 14px;
+      padding: 12px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -109,7 +116,7 @@
       background: #fafafa;
     }
     .ai-msg {
-      max-width: 82%;
+      max-width: 90%;
       padding: 10px 13px;
       border-radius: 14px;
       font-size: 13.5px;
@@ -125,12 +132,130 @@
     }
     .ai-msg.user {
       align-self: flex-end;
-      background: #e84393;
+      background: #e85a71;
       color: #fff;
       border-bottom-right-radius: 4px;
     }
-
-    /* Ô nhập tin nhắn */
+    .ai-product-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .ai-product-card {
+      background: #fff9fa;
+      border: 1px solid #f7d6de;
+      border-radius: 12px;
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .ai-product-top {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .ai-product-thumb {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid #f0e0e4;
+      flex-shrink: 0;
+    }
+    .ai-product-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .ai-product-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: #222;
+      text-decoration: none;
+      display: block;
+      line-height: 1.3;
+    }
+    .ai-product-name:hover {
+      color: #e85a71;
+    }
+    .ai-product-meta {
+      font-size: 11px;
+      color: #777;
+      margin-top: 2px;
+    }
+    .ai-product-desc {
+      font-size: 11.5px;
+      color: #555;
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+    .ai-product-price-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .ai-product-price {
+      font-weight: 700;
+      color: #d63031;
+      font-size: 13px;
+    }
+    .ai-product-stock {
+      font-size: 11px;
+      color: #666;
+    }
+    .ai-product-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding-top: 6px;
+      border-top: 1px dashed #f2d4dc;
+    }
+    .ai-qty-input {
+      width: 52px;
+      padding: 3px 5px;
+      font-size: 12px;
+      text-align: center;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+    }
+    .ai-btn-add, .ai-btn-buy {
+      flex: 1;
+      border: none;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .ai-btn-add {
+      background: #fff;
+      color: #e85a71;
+      border: 1px solid #e85a71;
+    }
+    .ai-btn-buy {
+      background: #e85a71;
+      color: #fff;
+    }
+    .ai-btn-add:disabled, .ai-btn-buy:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .ai-card-feedback {
+      font-size: 11.5px;
+      line-height: 1.35;
+      display: none;
+    }
+    .ai-card-feedback.success {
+      display: block;
+      color: #198754;
+    }
+    .ai-card-feedback.error {
+      display: block;
+      color: #dc3545;
+    }
     .ai-chat-input-area {
       display: flex;
       padding: 10px;
@@ -147,10 +272,10 @@
       outline: none;
     }
     #ai-chat-input:focus {
-      border-color: #e84393;
+      border-color: #e85a71;
     }
     #ai-chat-send {
-      background: #e84393;
+      background: #e85a71;
       color: #fff;
       border: none;
       border-radius: 20px;
@@ -165,21 +290,24 @@
     }
   </style>
 
-  <!-- Nút mở chat -->
-  <button id="ai-chat-toggle" title="Tư vấn mỹ phẩm cùng AI">💬</button>
+  <button id="ai-chat-toggle" title="Tư vấn mỹ phẩm cùng AI">
+    <i class="fa-solid fa-robot"></i>
+  </button>
 
-  <!-- Cửa sổ chat -->
   <div id="ai-chat-box">
     <div class="ai-chat-header">
       <div>
-        <h4>Trợ lý CosmeticShop AI</h4>
-        <span>Tư vấn chọn mỹ phẩm phù hợp làn da</span>
+        <h6><i class="fa-solid fa-sparkles me-1"></i> Trợ lý CosmeticShop AI</h6>
+        <small>Tư vấn chọn mỹ phẩm phù hợp làn da</small>
       </div>
-      <button id="ai-chat-close" title="Đóng">&times;</button>
+      <div class="ai-header-actions">
+        <button id="ai-chat-clear" title="Cuộc trò chuyện mới"><i class="fa-solid fa-rotate-right"></i></button>
+        <button id="ai-chat-close" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
+      </div>
     </div>
 
     <div class="ai-skin-bar">
-      <label for="ai-skin-type">Loại da:</label>
+      <label for="ai-skin-type" class="fw-semibold"><i class="fa-solid fa-droplet text-danger me-1"></i>Loại da:</label>
       <select id="ai-skin-type">
         <option value="">-- Chưa xác định --</option>
         <option value="Da dầu">Da dầu</option>
@@ -191,93 +319,328 @@
       </select>
     </div>
 
-    <div id="ai-chat-messages">
-      <div class="ai-msg bot">
-        Xin chào! Mình là chuyên viên tư vấn AI của <strong>CosmeticShop</strong>. Bạn đang cần tìm sản phẩm chăm sóc da hay trang điểm nào ạ?
-      </div>
-    </div>
+    <div id="ai-chat-messages"></div>
 
     <div class="ai-chat-input-area">
       <input type="text" id="ai-chat-input" placeholder="Nhập câu hỏi tư vấn..." autocomplete="off">
-      <button id="ai-chat-send">Gửi</button>
+      <button id="ai-chat-send"><i class="fa-solid fa-paper-plane"></i></button>
     </div>
   </div>
 
   <script>
-    document.addEventListener("DOMContentLoaded", function () {
-      const toggleBtn = document.getElementById("ai-chat-toggle");
-      const closeBtn = document.getElementById("ai-chat-close");
-      const chatBox = document.getElementById("ai-chat-box");
-      const sendBtn = document.getElementById("ai-chat-send");
-      const inputEl = document.getElementById("ai-chat-input");
-      const messagesEl = document.getElementById("ai-chat-messages");
-      const skinTypeEl = document.getElementById("ai-skin-type");
+    (function () {
+      function initAiChatWidget() {
+        const toggleBtn = document.getElementById("ai-chat-toggle");
+        const closeBtn = document.getElementById("ai-chat-close");
+        const clearBtn = document.getElementById("ai-chat-clear");
+        const chatBox = document.getElementById("ai-chat-box");
+        const sendBtn = document.getElementById("ai-chat-send");
+        const inputEl = document.getElementById("ai-chat-input");
+        const messagesEl = document.getElementById("ai-chat-messages");
+        const skinTypeEl = document.getElementById("ai-skin-type");
 
-      toggleBtn.addEventListener("click", () => chatBox.classList.toggle("open"));
-      closeBtn.addEventListener("click", () => chatBox.classList.remove("open"));
+        if (!toggleBtn || !chatBox || !messagesEl) return;
 
-      function formatReply(text) {
-        return text
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-                .replace(/\n/g, "<br>");
-      }
-
-      function appendMessage(text, sender, isHtml = false) {
-        const div = document.createElement("div");
-        div.className = "ai-msg " + sender;
-        if (isHtml) {
-          div.innerHTML = text;
-        } else {
-          div.textContent = text;
+        function getCurrentUserScope() {
+          try {
+            const u = JSON.parse(localStorage.getItem("user") || "null");
+            return (u && (u.id || u.userId)) ? String(u.id || u.userId) : "guest";
+          } catch (e) {
+            return "guest";
+          }
         }
-        messagesEl.appendChild(div);
-        messagesEl.scrollTop = messagesEl.scrollHeight;
-        return div;
-      }
 
-      async function sendMessage() {
-        const message = inputEl.value.trim();
-        if (!message) return;
+        const scope = getCurrentUserScope();
+        const HISTORY_KEY = "cosmetic_ai_chat_history_" + scope;
+        const SKIN_KEY = "cosmetic_ai_chat_skin_" + scope;
+        const OPEN_KEY = "cosmetic_ai_chat_open_" + scope;
 
-        appendMessage(message, "user");
-        inputEl.value = "";
-        inputEl.disabled = true;
-        sendBtn.disabled = true;
+        const DEFAULT_GREETING = {
+          sender: "bot",
+          text: "Xin chào! Mình là chuyên viên tư vấn AI của **CosmeticShop**. Bạn đang cần tìm sản phẩm chăm sóc da hay trang điểm nào ạ?",
+          products: []
+        };
 
-        const typingMsg = appendMessage("Đang tìm sản phẩm phù hợp cho bạn...", "bot");
+        function loadHistory() {
+          try {
+            const raw = localStorage.getItem(HISTORY_KEY);
+            if (!raw) return [DEFAULT_GREETING];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) && parsed.length > 0 ? parsed : [DEFAULT_GREETING];
+          } catch (e) {
+            return [DEFAULT_GREETING];
+          }
+        }
 
-        try {
-          const response = await fetch("/api/ai/consult", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              skinType: skinTypeEl.value,
-              message: message
-            })
-          });
+        function saveHistory(list) {
+          try {
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(-40)));
+          } catch (e) {
+            console.error("Không lưu được lịch sử chat:", e);
+          }
+        }
 
-          const data = await response.json();
-          typingMsg.innerHTML = formatReply(data.reply || "Xin lỗi, hiện mình chưa thể phản hồi.");
-        } catch (err) {
-          typingMsg.textContent = "Lỗi kết nối máy chủ, bạn vui lòng thử lại nhé!";
-        } finally {
-          inputEl.disabled = false;
-          sendBtn.disabled = false;
-          inputEl.focus();
+        let chatHistory = loadHistory();
+
+        function escapeHtml(str) {
+          return String(str || "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function formatReply(text) {
+          return escapeHtml(text)
+            .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+            .replace(/\n/g, "<br>");
+        }
+
+        async function handleChatCartAction(product, qtyInput, feedbackEl, goToCart) {
+          const token = localStorage.getItem("token");
+          const userStr = localStorage.getItem("user");
+          if (!token || !userStr) {
+            feedbackEl.className = "ai-card-feedback error";
+            feedbackEl.innerHTML = 'Vui lòng <a href="/login" class="fw-bold text-danger">đăng nhập</a> để mua sản phẩm.';
+            return;
+          }
+          const user = JSON.parse(userStr);
+          const userId = user.id || user.userId;
+          const qty = parseInt(qtyInput.value) || 1;
+          const stock = product.stock != null ? product.stock : 0;
+
+          if (stock <= 0) {
+            feedbackEl.className = "ai-card-feedback error";
+            feedbackEl.textContent = "Sản phẩm đã hết hàng (còn 0 sản phẩm trong kho).";
+            return;
+          }
+          if (qty <= 0) {
+            feedbackEl.className = "ai-card-feedback error";
+            feedbackEl.textContent = "Số lượng phải lớn hơn 0.";
+            return;
+          }
+          if (qty > stock) {
+            feedbackEl.className = "ai-card-feedback error";
+            feedbackEl.textContent = "Số lượng vượt quá tồn kho! Trong kho chỉ còn " + stock + " sản phẩm.";
+            qtyInput.value = stock;
+            return;
+          }
+
+          try {
+            const res = await fetch(`/api/cart/add?userId=${userId}&productId=${product.id}&quantity=${qty}`, {
+              method: "POST",
+              headers: { "Authorization": "Bearer " + token }
+            });
+            if (res.ok) {
+              const cartData = await res.json();
+              const badge = document.getElementById("cartCountBadge");
+              if (badge && cartData && Array.isArray(cartData.items)) {
+                const totalItems = cartData.items.reduce((sum, i) => sum + (i.quantity || 0), 0);
+                badge.textContent = totalItems;
+              }
+              if (goToCart) {
+                window.location.href = "/cart";
+                return;
+              }
+              feedbackEl.className = "ai-card-feedback success";
+              feedbackEl.innerHTML = 'Đã thêm vào giỏ! <a href="/cart" class="fw-bold text-success text-decoration-underline">Xem giỏ hàng</a>';
+            } else {
+              const errMsg = await res.text();
+              feedbackEl.className = "ai-card-feedback error";
+              feedbackEl.textContent = errMsg || ("Trong kho chỉ còn " + stock + " sản phẩm.");
+            }
+          } catch (err) {
+            feedbackEl.className = "ai-card-feedback error";
+            feedbackEl.textContent = "Lỗi kết nối máy chủ!";
+          }
+        }
+
+        function createProductCardElement(p) {
+          const card = document.createElement("div");
+          card.className = "ai-product-card";
+          const priceVal = Number(p.price || 0).toLocaleString("vi-VN") + " đ";
+          const stockVal = p.stock != null ? p.stock : 0;
+          const imgSrc = p.imageUrl || "https://placehold.co/80x80?text=Cosmetic";
+          const brandCat = [p.brandName, p.categoryName].filter(Boolean).join(" • ");
+
+          card.innerHTML = `
+            <div class="ai-product-top">
+              <a href="/products/${p.id}">
+                <img src="${escapeHtml(imgSrc)}" class="ai-product-thumb" alt="${escapeHtml(p.name)}">
+              </a>
+              <div class="ai-product-info">
+                <a href="/products/${p.id}" class="ai-product-name">${escapeHtml(p.name)}</a>
+                ${brandCat ? `<div class="ai-product-meta">${escapeHtml(brandCat)}</div>` : ""}
+                ${p.description ? `<div class="ai-product-desc">${escapeHtml(p.description)}</div>` : ""}
+                <div class="ai-product-price-row">
+                  <span class="ai-product-price">${priceVal}</span>
+                  <span class="ai-product-stock">${stockVal > 0 ? "Kho: " + stockVal : "Hết hàng"}</span>
+                </div>
+              </div>
+            </div>
+            <div class="ai-product-actions">
+              <input type="number" class="ai-qty-input" value="1" min="1" max="${Math.max(stockVal, 1)}" ${stockVal <= 0 ? "disabled" : ""} aria-label="Số lượng">
+              <button type="button" class="ai-btn-add" ${stockVal <= 0 ? "disabled" : ""}>+ Giỏ hàng</button>
+              <button type="button" class="ai-btn-buy" ${stockVal <= 0 ? "disabled" : ""}>Mua ngay</button>
+            </div>
+            <div class="ai-card-feedback"></div>
+          `;
+
+          const qtyInput = card.querySelector(".ai-qty-input");
+          const addBtn = card.querySelector(".ai-btn-add");
+          const buyBtn = card.querySelector(".ai-btn-buy");
+          const feedbackEl = card.querySelector(".ai-card-feedback");
+
+          addBtn.addEventListener("click", () => handleChatCartAction(p, qtyInput, feedbackEl, false));
+          buyBtn.addEventListener("click", () => handleChatCartAction(p, qtyInput, feedbackEl, true));
+
+          return card;
+        }
+
+        function renderMessageElement(entry) {
+          const div = document.createElement("div");
+          div.className = "ai-msg " + entry.sender;
+
+          if (entry.sender === "bot") {
+            const textDiv = document.createElement("div");
+            textDiv.innerHTML = formatReply(entry.text || "");
+            div.appendChild(textDiv);
+
+            if (Array.isArray(entry.products) && entry.products.length > 0) {
+              const listDiv = document.createElement("div");
+              listDiv.className = "ai-product-list";
+              entry.products.forEach(prod => {
+                listDiv.appendChild(createProductCardElement(prod));
+              });
+              div.appendChild(listDiv);
+            }
+          } else {
+            div.textContent = entry.text || "";
+          }
+
+          messagesEl.appendChild(div);
+          return div;
+        }
+
+        function renderAllHistory() {
+          messagesEl.innerHTML = "";
+          chatHistory.forEach(entry => renderMessageElement(entry));
           messagesEl.scrollTop = messagesEl.scrollHeight;
         }
+
+        // Khôi phục loại da và trạng thái mở khung chat khi chuyển trang/tab
+        const savedSkin = localStorage.getItem(SKIN_KEY);
+        if (savedSkin !== null) {
+          skinTypeEl.value = savedSkin;
+        }
+        if (localStorage.getItem(OPEN_KEY) === "true") {
+          chatBox.classList.add("open");
+        }
+        renderAllHistory();
+
+        skinTypeEl.addEventListener("change", () => {
+          localStorage.setItem(SKIN_KEY, skinTypeEl.value);
+        });
+
+        toggleBtn.addEventListener("click", () => {
+          chatBox.classList.toggle("open");
+          const isOpen = chatBox.classList.contains("open");
+          localStorage.setItem(OPEN_KEY, isOpen ? "true" : "false");
+          if (isOpen) {
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+            inputEl.focus();
+          }
+        });
+
+        closeBtn.addEventListener("click", () => {
+          chatBox.classList.remove("open");
+          localStorage.setItem(OPEN_KEY, "false");
+        });
+
+        clearBtn.addEventListener("click", () => {
+          if (!confirm("Bắt đầu cuộc hội thoại mới?")) return;
+          chatHistory = [DEFAULT_GREETING];
+          saveHistory(chatHistory);
+          renderAllHistory();
+        });
+
+        // Đồng bộ hội thoại khi chuyển giữa các tab trình duyệt
+        window.addEventListener("storage", (e) => {
+          if (e.key === HISTORY_KEY) {
+            chatHistory = loadHistory();
+            renderAllHistory();
+          } else if (e.key === SKIN_KEY && e.newValue !== null) {
+            skinTypeEl.value = e.newValue;
+          } else if (e.key === OPEN_KEY) {
+            if (e.newValue === "true") chatBox.classList.add("open");
+            else chatBox.classList.remove("open");
+          }
+        });
+
+        async function sendMessage() {
+          const message = inputEl.value.trim();
+          if (!message) return;
+
+          const userEntry = { sender: "user", text: message, products: [] };
+          chatHistory.push(userEntry);
+          saveHistory(chatHistory);
+          renderMessageElement(userEntry);
+
+          inputEl.value = "";
+          inputEl.disabled = true;
+          sendBtn.disabled = true;
+
+          const typingMsg = document.createElement("div");
+          typingMsg.className = "ai-msg bot";
+          typingMsg.textContent = "Đang tìm sản phẩm phù hợp cho bạn...";
+          messagesEl.appendChild(typingMsg);
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+
+          try {
+            const response = await fetch("/api/ai/consult", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                skinType: skinTypeEl.value,
+                message: message
+              })
+            });
+
+            const data = await response.json();
+            const botEntry = {
+              sender: "bot",
+              text: data.reply || "Xin lỗi, hiện mình chưa thể phản hồi.",
+              products: Array.isArray(data.products) ? data.products : []
+            };
+            chatHistory.push(botEntry);
+            saveHistory(chatHistory);
+
+            typingMsg.remove();
+            renderMessageElement(botEntry);
+          } catch (err) {
+            typingMsg.textContent = "Lỗi kết nối máy chủ, bạn vui lòng thử lại nhé!";
+          } finally {
+            inputEl.disabled = false;
+            sendBtn.disabled = false;
+            inputEl.focus();
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+          }
+        }
+
+        sendBtn.addEventListener("click", sendMessage);
+        inputEl.addEventListener("keypress", function (e) {
+          if (e.key === "Enter") {
+            sendMessage();
+          }
+        });
       }
 
-      sendBtn.addEventListener("click", sendMessage);
-      inputEl.addEventListener("keypress", function (e) {
-        if (e.key === "Enter") {
-          sendMessage();
-        }
-      });
-    });
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initAiChatWidget);
+      } else {
+        initAiChatWidget();
+      }
+    })();
   </script>
 </div>
 

@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -125,8 +126,26 @@ public class OrderService {
             Order order = orderRepository.findById(orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng ID: " + orderId));
 
-            // Nếu đơn hàng chuyển sang CANCELLED và đơn trước đó chưa bị hủy -> hoàn lại tồn kho
-            if (newStatus == OrderStatus.CANCELLED && order.getStatus() != OrderStatus.CANCELLED) {
+            OrderStatus currentStatus = order.getStatus();
+            if (currentStatus == newStatus) {
+                return order;
+            }
+
+            if (currentStatus == OrderStatus.DELIVERED) {
+                throw new IllegalStateException("Đơn hàng đã giao thành công, không thể thay đổi hoặc hủy đơn!");
+            }
+            if (currentStatus == OrderStatus.CANCELLED) {
+                throw new IllegalStateException("Đơn hàng đã hủy trước đó, không thể cập nhật lại trạng thái!");
+            }
+            if (newStatus == OrderStatus.CANCELLED) {
+                if (currentStatus == OrderStatus.SHIPPING) {
+                    throw new IllegalStateException("Không thể hủy đơn hàng đang vận chuyển!");
+                }
+                if (order.getPaymentMethod() == PaymentMethod.BANKING && currentStatus == OrderStatus.CONFIRMED) {
+                    throw new IllegalStateException("Không thể hủy đơn hàng đã thanh toán trực tuyến (VNPAY)!");
+                }
+
+                // Hoàn lại tồn kho sản phẩm
                 for (OrderItem item : order.getItems()) {
                     Product product = item.getProduct();
                     if (product != null && productRepository != null) {
@@ -134,8 +153,32 @@ public class OrderService {
                         productRepository.save(product);
                     }
                 }
+
+                // Hoàn lại lượt sử dụng voucher nếu có
+                if (order.getCoupon() != null && order.getCoupon().getQuantity() != null && couponRepository != null) {
+                    Coupon coupon = order.getCoupon();
+                    coupon.setQuantity(coupon.getQuantity() + 1);
+                    couponRepository.save(coupon);
+                }
             }
 
+            LocalDateTime now = LocalDateTime.now();
+            switch (newStatus) {
+                case CONFIRMED -> {
+                    if (order.getConfirmedAt() == null) order.setConfirmedAt(now);
+                }
+                case SHIPPING -> {
+                    if (order.getShippingAt() == null) order.setShippingAt(now);
+                }
+                case DELIVERED -> {
+                    if (order.getDeliveredAt() == null) order.setDeliveredAt(now);
+                }
+                case CANCELLED -> {
+                    if (order.getCancelledAt() == null) order.setCancelledAt(now);
+                }
+                default -> {}
+            }
+            order.setUpdatedAt(now);
             order.setStatus(newStatus);
             return orderRepository.save(order);
         } else {
@@ -143,6 +186,19 @@ public class OrderService {
                     .filter(o -> o.getId().equals(orderId))
                     .findFirst()
                     .map(o -> {
+                        if (o.getStatus() == OrderStatus.DELIVERED || o.getStatus() == OrderStatus.CANCELLED) {
+                            throw new IllegalStateException("Không thể thay đổi trạng thái đơn hàng đã hoàn tất hoặc đã hủy!");
+                        }
+                        if (newStatus == OrderStatus.CANCELLED && (o.getStatus() == OrderStatus.SHIPPING
+                                || (o.getPaymentMethod() == PaymentMethod.BANKING && o.getStatus() == OrderStatus.CONFIRMED))) {
+                            throw new IllegalStateException("Không thể hủy đơn hàng ở trạng thái này!");
+                        }
+                        LocalDateTime now = LocalDateTime.now();
+                        if (newStatus == OrderStatus.CONFIRMED) o.setConfirmedAt(now);
+                        if (newStatus == OrderStatus.SHIPPING) o.setShippingAt(now);
+                        if (newStatus == OrderStatus.DELIVERED) o.setDeliveredAt(now);
+                        if (newStatus == OrderStatus.CANCELLED) o.setCancelledAt(now);
+                        o.setUpdatedAt(now);
                         o.setStatus(newStatus);
                         return o;
                     })
@@ -164,15 +220,18 @@ public class OrderService {
             throw new IllegalStateException("Giỏ hàng đang trống, không thể tạo đơn hàng");
         }
 
+        LocalDateTime now = LocalDateTime.now();
         Order order = new Order();
         order.setUser(user);
         order.setOrderCode("ORD-" + System.currentTimeMillis());
         order.setCustomerName(request.getCustomerName() != null ? request.getCustomerName() : user.getFullName());
         order.setPhone(request.getPhone() != null ? request.getPhone() : user.getPhone());
         order.setShippingAddress(request.getShippingAddress());
-        order.setPaymentMethod(PaymentMethod.COD);
+        order.setNote(request.getNote());
+        order.setPaymentMethod(request.getPaymentMethod() != null ? request.getPaymentMethod() : PaymentMethod.COD);
         order.setStatus(OrderStatus.PENDING);
-        order.setCreatedAt(LocalDateTime.now());
+        order.setCreatedAt(now);
+        order.setUpdatedAt(now);
 
         BigDecimal totalAmount = BigDecimal.ZERO;
 
@@ -180,7 +239,7 @@ public class OrderService {
             Product product = cartItem.getProduct();
 
             if (product.getStock() < cartItem.getQuantity()) {
-                throw new IllegalStateException("Sản phẩm '" + product.getName() + "' không đủ số lượng để đặt hàng");
+                throw new IllegalStateException("Sản phẩm '" + product.getName() + "' không đủ số lượng để đặt hàng (trong kho chỉ còn " + product.getStock() + " sản phẩm)");
             }
 
             product.setStock(product.getStock() - cartItem.getQuantity());
@@ -205,23 +264,27 @@ public class OrderService {
         BigDecimal discountAmount = BigDecimal.ZERO;
         if (request.getCouponCode() != null && !request.getCouponCode().isBlank() && couponRepository != null) {
             Coupon coupon = couponRepository.findByCodeIgnoreCase(request.getCouponCode().trim())
-                    .orElseThrow(() -> new IllegalArgumentException("Mã giảm giá không tồn tại"));
+                    .orElseThrow(() -> new IllegalArgumentException("Mã voucher không tồn tại"));
 
             if (!coupon.isActive()) {
-                throw new IllegalArgumentException("Mã giảm giá không còn hiệu lực");
+                throw new IllegalArgumentException("Mã voucher không còn hiệu lực");
             }
-            if (coupon.getEndDate() != null && coupon.getEndDate().isBefore(LocalDateTime.now())) {
-                throw new IllegalArgumentException("Mã giảm giá đã hết hạn");
+            if (coupon.getStartDate() != null && coupon.getStartDate().isAfter(now)) {
+                throw new IllegalArgumentException("Mã voucher chưa đến thời gian áp dụng");
+            }
+            if (coupon.getEndDate() != null && coupon.getEndDate().isBefore(now)) {
+                throw new IllegalArgumentException("Mã voucher đã hết hạn");
             }
             if (coupon.getQuantity() != null && coupon.getQuantity() <= 0) {
-                throw new IllegalArgumentException("Mã giảm giá đã hết lượt sử dụng");
+                throw new IllegalArgumentException("Mã voucher đã hết lượt sử dụng");
             }
             if (coupon.getMinOrderAmount() != null && totalAmount.compareTo(coupon.getMinOrderAmount()) < 0) {
-                throw new IllegalArgumentException("Đơn hàng cần đạt tối thiểu " + coupon.getMinOrderAmount() + "đ để áp dụng mã");
+                throw new IllegalArgumentException("Đơn hàng cần đạt tối thiểu " + coupon.getMinOrderAmount().longValue() + "đ để áp dụng mã");
             }
 
             if (coupon.getDiscountType() == DiscountType.PERCENT) {
-                discountAmount = totalAmount.multiply(coupon.getDiscountValue()).divide(BigDecimal.valueOf(100));
+                discountAmount = totalAmount.multiply(coupon.getDiscountValue())
+                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
                 if (coupon.getMaxDiscountAmount() != null && discountAmount.compareTo(coupon.getMaxDiscountAmount()) > 0) {
                     discountAmount = coupon.getMaxDiscountAmount();
                 }
@@ -229,10 +292,15 @@ public class OrderService {
                 discountAmount = coupon.getDiscountValue();
             }
 
+            if (discountAmount.compareTo(totalAmount) > 0) {
+                discountAmount = totalAmount;
+            }
+
             if (coupon.getQuantity() != null) {
                 coupon.setQuantity(coupon.getQuantity() - 1);
                 couponRepository.save(coupon);
             }
+            order.setCoupon(coupon);
         }
 
         BigDecimal finalAmount = totalAmount.subtract(discountAmount);
@@ -250,7 +318,12 @@ public class OrderService {
     }
 
     public List<Order> getOrdersByUser(Long userId) {
-        return orderRepository != null ? orderRepository.findByUserId(userId) : new ArrayList<>();
+        if (orderRepository == null) {
+            return new ArrayList<>();
+        }
+        return orderRepository.findByUserId(userId).stream()
+                .sorted((a, b) -> Long.compare(b.getId() != null ? b.getId() : 0L, a.getId() != null ? a.getId() : 0L))
+                .toList();
     }
 
     public Order getOrderById(Long id) {

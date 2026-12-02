@@ -19,6 +19,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     boolean existsBySlug(String slug);
 
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
+
     // Tìm kiếm theo tên có phân trang (không phân biệt hoa thường)
     Page<Product> findByNameContainingIgnoreCase(String name, Pageable pageable);
 

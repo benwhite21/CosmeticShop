@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
@@ -83,7 +84,12 @@ public class PaymentService {
         if ("00".equals(vnp_ResponseCode) && txnRef != null) {
             Long orderId = Long.parseLong(txnRef.split("_")[0]);
             orderRepository.findById(orderId).ifPresent(order -> {
+                LocalDateTime now = LocalDateTime.now();
                 order.setStatus(OrderStatus.CONFIRMED);
+                if (order.getConfirmedAt() == null) {
+                    order.setConfirmedAt(now);
+                }
+                order.setUpdatedAt(now);
                 orderRepository.save(order);
 
                 // Gửi email xác nhận kèm chi tiết đơn hàng

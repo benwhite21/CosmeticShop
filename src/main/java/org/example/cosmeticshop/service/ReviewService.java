@@ -1,9 +1,11 @@
 package org.example.cosmeticshop.service;
 
 import org.example.cosmeticshop.dto.ReviewRequest;
+import org.example.cosmeticshop.entity.OrderStatus;
 import org.example.cosmeticshop.entity.Product;
 import org.example.cosmeticshop.entity.Review;
 import org.example.cosmeticshop.entity.User;
+import org.example.cosmeticshop.repository.OrderRepository;
 import org.example.cosmeticshop.repository.ProductRepository;
 import org.example.cosmeticshop.repository.ReviewRepository;
 import org.example.cosmeticshop.repository.UserRepository;
@@ -19,13 +21,23 @@ public class ReviewService {
     private final ReviewRepository reviewRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
+    private final OrderRepository orderRepository;
 
     public ReviewService(ReviewRepository reviewRepository,
                          ProductRepository productRepository,
-                         UserRepository userRepository) {
+                         UserRepository userRepository,
+                         OrderRepository orderRepository) {
         this.reviewRepository = reviewRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
+        this.orderRepository = orderRepository;
+    }
+
+    public boolean canUserReview(Long userId, Long productId) {
+        if (userId == null || productId == null) {
+            return false;
+        }
+        return orderRepository.existsPurchasedProductWithStatus(userId, productId, OrderStatus.DELIVERED);
     }
 
     @Transactional
@@ -39,6 +51,10 @@ public class ReviewService {
 
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sản phẩm ID: " + productId));
+
+        if (!canUserReview(userId, productId)) {
+            throw new IllegalArgumentException("Bạn chỉ có thể đánh giá sản phẩm sau khi đã mua và nhận hàng thành công!");
+        }
 
         Review review = new Review();
         review.setUser(user);

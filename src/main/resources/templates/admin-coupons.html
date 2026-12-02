@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản lý Voucher - CosmeticShop Admin</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        :root { --primary-color: #e85a71; --sidebar-width: 250px; }
+        body { background-color: #f4f6f9; }
+        .admin-sidebar { width: var(--sidebar-width); min-height: 100vh; background: #212529; position: fixed; top: 0; left: 0; z-index: 100; }
+        .admin-content { margin-left: var(--sidebar-width); padding: 30px; }
+        .sidebar-link { color: #adb5bd; text-decoration: none; padding: 12px 20px; display: flex; align-items: center; border-radius: 8px; margin: 4px 12px; transition: all 0.2s; }
+        .sidebar-link:hover, .sidebar-link.active { color: #fff; background: rgba(255, 255, 255, 0.1); }
+        .sidebar-link.active { background: var(--primary-color); }
+    </style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<div class="admin-sidebar d-flex flex-column p-3">
+    <a th:href="@{/}" class="d-flex align-items-center mb-4 text-white text-decoration-none px-2 fs-5 fw-bold">
+        <i class="fa-solid fa-spa text-danger me-2"></i> Cosmetic Admin
+    </a>
+    <ul class="nav nav-pills flex-column mb-auto">
+        <li class="nav-item">
+            <a href="/admin/dashboard" class="sidebar-link">
+                <i class="fa-solid fa-chart-pie me-2"></i> Báo cáo thống kê
+            </a>
+        </li>
+        <li class="nav-item">
+            <a href="/admin/orders" class="sidebar-link">
+                <i class="fa-solid fa-boxes-stacked me-2"></i> Quản lý đơn hàng
+            </a>
+        </li>
+        <li class="nav-item">
+            <a href="/admin/products" class="sidebar-link">
+                <i class="fa-solid fa-pump-soap me-2"></i> Quản lý sản phẩm
+            </a>
+        </li>
+        <li class="nav-item">
+            <a href="/admin/coupons" class="sidebar-link active">
+                <i class="fa-solid fa-ticket me-2"></i> Quản lý Voucher
+            </a>
+        </li>
+        <li class="nav-item">
+            <a th:href="@{/}" class="sidebar-link">
+                <i class="fa-solid fa-store me-2"></i> Về cửa hàng
+            </a>
+        </li>
+    </ul>
+    <hr class="text-secondary">
+    <div class="px-2">
+        <button class="btn btn-outline-danger btn-sm w-100 rounded-pill" onclick="logoutAdmin()">
+            <i class="fa-solid fa-right-from-bracket me-1"></i> Đăng xuất
+        </button>
+    </div>
+</div>
+
+<!-- Main Content -->
+<div class="admin-content">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold m-0 text-dark">Quản lý Mã Voucher</h3>
+            <small class="text-muted">Tạo mới, chỉnh sửa và bật/tắt mã giảm giá cho khách hàng</small>
+        </div>
+        <button class="btn btn-danger rounded-pill px-3" onclick="openCreateModal()">
+            <i class="fa-solid fa-plus me-1"></i> Thêm Voucher
+        </button>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0 table-hover">
+                <thead class="table-light">
+                <tr>
+                    <th class="ps-4">Mã Voucher</th>
+                    <th>Loại & Giá trị</th>
+                    <th>Đơn tối thiểu</th>
+                    <th>Giảm tối đa</th>
+                    <th class="text-center">Lượt còn</th>
+                    <th>Hiệu lực</th>
+                    <th class="text-center">Trạng thái</th>
+                    <th class="text-center pe-4">Thao tác</th>
+                </tr>
+                </thead>
+                <tbody id="couponTbody">
+                </tbody>
+            </table>
+        </div>
+        <div id="emptyCoupons" class="text-center py-5 d-none">
+            <i class="fa-solid fa-ticket fs-1 text-muted mb-2"></i>
+            <p class="text-muted">Chưa có mã voucher nào!</p>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Thêm/Sửa Voucher -->
+<div class="modal fade" id="couponModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="couponModalTitle">Thêm Voucher</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="couponId">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Mã Voucher (*)</label>
+                    <input type="text" class="form-control text-uppercase" id="cCode" placeholder="VD: SUMMER20" required>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Loại giảm giá (*)</label>
+                        <select class="form-select" id="cType" onchange="toggleMaxDiscountVisibility()">
+                            <option value="PERCENT">Theo phần trăm (%)</option>
+                            <option value="FIXED_AMOUNT">Số tiền cố định (đ)</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Giá trị giảm (*)</label>
+                        <input type="number" class="form-control" id="cValue" min="1" required>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Đơn tối thiểu (đ)</label>
+                        <input type="number" class="form-control" id="cMinOrder" min="0" placeholder="0">
+                    </div>
+                    <div class="col-6" id="maxDiscountGroup">
+                        <label class="form-label small fw-semibold">Giảm tối đa (đ)</label>
+                        <input type="number" class="form-control" id="cMaxDiscount" min="0" placeholder="Không giới hạn">
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-4">
+                        <label class="form-label small fw-semibold">Số lượt dùng</label>
+                        <input type="number" class="form-control" id="cQuantity" min="0" placeholder="Không giới hạn">
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-semibold">Ngày bắt đầu</label>
+                        <input type="datetime-local" class="form-control form-control-sm" id="cStartDate">
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-semibold">Ngày kết thúc</label>
+                        <input type="datetime-local" class="form-control form-control-sm" id="cEndDate">
+                    </div>
+                </div>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="cActive" checked>
+                    <label class="form-check-label small fw-semibold" for="cActive">Đang kích hoạt</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-danger rounded-pill px-4" onclick="saveCoupon()">Lưu Voucher</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const token = localStorage.getItem('token');
+    let couponList = [];
+    const couponModal = new bootstrap.Modal(document.getElementById('couponModal'));
+
+    if (!token) {
+        alert('Vui lòng đăng nhập với tài khoản Admin!');
+        window.location.href = '/login';
+    }
+
+    function toggleMaxDiscountVisibility() {
+        const type = document.getElementById('cType').value;
+        document.getElementById('maxDiscountGroup').style.display = (type === 'PERCENT') ? 'block' : 'none';
+    }
+
+    function formatDtLocal(val) {
+        if (!val) return '';
+        return val.length >= 16 ? val.substring(0, 16) : val;
+    }
+
+    function formatDisplayDate(val) {
+        if (!val) return 'Không giới hạn';
+        return new Date(val).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    async function loadCoupons() {
+        try {
+            const res = await fetch('/api/admin/coupons', {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (res.ok) {
+                couponList = await res.json();
+                renderCoupons();
+            } else if (res.status === 401 || res.status === 403) {
+                alert('Bạn không có quyền truy cập trang quản trị!');
+                window.location.href = '/';
+            }
+        } catch (e) {
+            console.error('Lỗi tải voucher:', e);
+        }
+    }
+
+    function renderCoupons() {
+        const tbody = document.getElementById('couponTbody');
+        const emptyBox = document.getElementById('emptyCoupons');
+        tbody.innerHTML = '';
+
+        if (!couponList || couponList.length === 0) {
+            emptyBox.classList.remove('d-none');
+            return;
+        }
+        emptyBox.classList.add('d-none');
+
+        couponList.forEach(c => {
+            const valueText = c.discountType === 'PERCENT'
+                ? `${Number(c.discountValue)}%`
+                : `${Number(c.discountValue).toLocaleString('vi-VN')} đ`;
+            const minText = c.minOrderAmount ? `${Number(c.minOrderAmount).toLocaleString('vi-VN')} đ` : '0 đ';
+            const maxText = (c.discountType === 'PERCENT' && c.maxDiscountAmount)
+                ? `${Number(c.maxDiscountAmount).toLocaleString('vi-VN')} đ`
+                : '-';
+            const qtyText = c.quantity != null ? c.quantity : '∞';
+            const dateRange = `${c.startDate ? formatDisplayDate(c.startDate) : 'Ngay lập tức'} → ${c.endDate ? formatDisplayDate(c.endDate) : 'Vô thời hạn'}`;
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="ps-4">
+                    <span class="badge bg-danger-subtle text-danger fs-6 px-3 py-2">${c.code}</span>
+                </td>
+                <td class="fw-bold text-dark">${valueText}</td>
+                <td>${minText}</td>
+                <td>${maxText}</td>
+                <td class="text-center fw-semibold">${qtyText}</td>
+                <td><small class="text-muted">${dateRange}</small></td>
+                <td class="text-center">
+                    <button class="btn btn-sm rounded-pill ${c.active ? 'btn-success-subtle text-success border border-success-subtle' : 'btn-secondary-subtle text-secondary border'}"
+                            onclick="toggleCoupon(${c.id})">
+                        ${c.active ? 'Đang bật' : 'Đang tắt'}
+                    </button>
+                </td>
+                <td class="text-center pe-4">
+                    <button class="btn btn-sm btn-outline-primary rounded-pill me-1" onclick="openEditModal(${c.id})">
+                        <i class="fa-regular fa-pen-to-square"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger rounded-pill" onclick="deleteCoupon(${c.id})">
+                        <i class="fa-regular fa-trash-can"></i>
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function openCreateModal() {
+        document.getElementById('couponModalTitle').innerText = 'Thêm Voucher mới';
+        document.getElementById('couponId').value = '';
+        document.getElementById('cCode').value = '';
+        document.getElementById('cType').value = 'PERCENT';
+        document.getElementById('cValue').value = '10';
+        document.getElementById('cMinOrder').value = '0';
+        document.getElementById('cMaxDiscount').value = '';
+        document.getElementById('cQuantity').value = '50';
+        document.getElementById('cStartDate').value = '';
+        document.getElementById('cEndDate').value = '';
+        document.getElementById('cActive').checked = true;
+        toggleMaxDiscountVisibility();
+        couponModal.show();
+    }
+
+    function openEditModal(id) {
+        const c = couponList.find(item => item.id === id);
+        if (!c) return;
+        document.getElementById('couponModalTitle').innerText = 'Chỉnh sửa Voucher';
+        document.getElementById('couponId').value = c.id;
+        document.getElementById('cCode').value = c.code;
+        document.getElementById('cType').value = c.discountType;
+        document.getElementById('cValue').value = c.discountValue;
+        document.getElementById('cMinOrder').value = c.minOrderAmount || '';
+        document.getElementById('cMaxDiscount').value = c.maxDiscountAmount || '';
+        document.getElementById('cQuantity').value = c.quantity != null ? c.quantity : '';
+        document.getElementById('cStartDate').value = formatDtLocal(c.startDate);
+        document.getElementById('cEndDate').value = formatDtLocal(c.endDate);
+        document.getElementById('cActive').checked = !!c.active;
+        toggleMaxDiscountVisibility();
+        couponModal.show();
+    }
+
+    async function saveCoupon() {
+        const id = document.getElementById('couponId').value;
+        const code = document.getElementById('cCode').value.trim().toUpperCase();
+        const discountType = document.getElementById('cType').value;
+        const discountValue = parseFloat(document.getElementById('cValue').value);
+        const minOrderRaw = document.getElementById('cMinOrder').value;
+        const maxDiscountRaw = document.getElementById('cMaxDiscount').value;
+        const quantityRaw = document.getElementById('cQuantity').value;
+        const startDate = document.getElementById('cStartDate').value;
+        const endDate = document.getElementById('cEndDate').value;
+        const active = document.getElementById('cActive').checked;
+
+        if (!code || isNaN(discountValue) || discountValue <= 0) {
+            alert('Vui lòng nhập mã voucher và giá trị giảm lớn hơn 0!');
+            return;
+        }
+
+        const payload = {
+            code,
+            discountType,
+            discountValue,
+            minOrderAmount: minOrderRaw !== '' ? parseFloat(minOrderRaw) : null,
+            maxDiscountAmount: (discountType === 'PERCENT' && maxDiscountRaw !== '') ? parseFloat(maxDiscountRaw) : null,
+            quantity: quantityRaw !== '' ? parseInt(quantityRaw) : null,
+            startDate: startDate ? startDate + ':00' : null,
+            endDate: endDate ? endDate + ':00' : null,
+            active
+        };
+
+        const url = id ? `/api/admin/coupons/${id}` : '/api/admin/coupons';
+        const method = id ? 'PUT' : 'POST';
+
+        try {
+            const res = await fetch(url, {
+                method,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + token
+                },
+                body: JSON.stringify(payload)
+            });
+
+            if (res.ok) {
+                couponModal.hide();
+                loadCoupons();
+            } else {
+                const err = await res.text();
+                alert(err || 'Lưu voucher thất bại!');
+            }
+        } catch (e) {
+            alert('Lỗi kết nối máy chủ!');
+        }
+    }
+
+    async function toggleCoupon(id) {
+        try {
+            const res = await fetch(`/api/admin/coupons/${id}/toggle`, {
+                method: 'PATCH',
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (res.ok) {
+                loadCoupons();
+            } else {
+                alert('Không thể đổi trạng thái voucher!');
+            }
+        } catch (e) {
+            alert('Lỗi kết nối máy chủ!');
+        }
+    }
+
+    async function deleteCoupon(id) {
+        if (!confirm('Bạn có chắc muốn xóa mã voucher này không?')) return;
+        try {
+            const res = await fetch(`/api/admin/coupons/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (res.ok) {
+                loadCoupons();
+            } else {
+                const err = await res.text();
+                alert(err || 'Không thể xóa mã voucher (có thể đã được sử dụng trong đơn hàng)!');
+            }
+        } catch (e) {
+            alert('Lỗi kết nối máy chủ!');
+        }
+    }
+
+    function logoutAdmin() {
+        localStorage.clear();
+        window.location.href = '/login';
+    }
+
+    window.onload = loadCoupons;
+</script>
+</body>
+</html>
