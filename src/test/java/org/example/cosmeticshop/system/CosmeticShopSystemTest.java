@@ -149,10 +149,9 @@ class CosmeticShopSystemTest {
         assertTrue(toggleBtn.isVisible());
         toggleBtn.click();
 
-        // 2. Xác nhận khung chat mở lên và chọn loại da
+        // 2. Xác nhận khung chat mở lên
         Locator chatBox = page.locator("#ai-chat-box");
         assertTrue(chatBox.isVisible());
-        page.locator("#ai-skin-type").selectOption("Da dầu mụn");
 
         // 3. Nhập câu hỏi và bấm nút gửi
         page.locator("#ai-chat-input").fill("Tư vấn giúp mình kem chống nắng cho da dầu mụn");
@@ -197,8 +196,7 @@ class CosmeticShopSystemTest {
     void testAiChatProductCardsAndPersistenceAcrossPages() {
         page.navigate(BASE_URL + "/");
         page.locator("#ai-chat-toggle").click();
-        page.locator("#ai-skin-type").selectOption("Da dầu");
-        page.locator("#ai-chat-input").fill("Tư vấn giúp mình sữa rửa mặt hoặc son môi");
+        page.locator("#ai-chat-input").fill("Tư vấn giúp mình sữa rửa mặt hoặc son môi cho da dầu mụn");
         page.locator("#ai-chat-send").click();
 
         page.waitForFunction(
@@ -216,7 +214,6 @@ class CosmeticShopSystemTest {
         // Chuyển sang trang chi tiết sản phẩm và kiểm tra hội thoại được giữ nguyên
         page.navigate(BASE_URL + "/products/20");
         assertTrue(page.locator("#ai-chat-box").isVisible(), "Khung chat vẫn giữ trạng thái mở khi chuyển trang");
-        assertEquals("Da dầu", page.locator("#ai-skin-type").inputValue(), "Loại da phải được giữ nguyên");
         assertTrue(page.locator("#ai-chat-messages .ai-msg.user").count() >= 1, "Tin nhắn người dùng phải được giữ nguyên");
         assertTrue(page.locator("#ai-chat-messages .ai-product-card").count() >= 1, "Thẻ sản phẩm trong chat phải được giữ nguyên");
     }

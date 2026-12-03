@@ -42,7 +42,8 @@
 - **Backend**: Tạo `RecommendedProductDTO.java`, cập nhật `ChatResponse.java`, `AiConsultationService.java` và `AiChatController.java` để trả về danh sách sản phẩm gợi ý kèm ảnh, giá, tồn kho, thương hiệu, danh mục, mô tả ngắn.
 - **Frontend**: Nâng cấp fragment `ai-chat.html` và nhúng đồng bộ trên `index.html`, `product-detail.html`, `cart.html`, `orders.html`:
   - Hiển thị thẻ sản phẩm kèm ảnh, giá, tồn kho, ô số lượng và nút **+ Giỏ hàng** / **Mua ngay** trực tiếp trong khung chat.
-  - Lưu lịch sử hội thoại, loại da và trạng thái mở khung chat trong `localStorage` (đồng bộ qua sự kiện `storage`) để giữ nguyên hội thoại khi chuyển trang hoặc chuyển tab trình duyệt.
+  - Lưu lịch sử hội thoại và trạng thái mở khung chat trong `localStorage` (đồng bộ qua sự kiện `storage`) để giữ nguyên hội thoại khi chuyển trang hoặc chuyển tab trình duyệt.
+  - Bỏ thanh chọn loại da cố định phía trên khung chat để tránh mâu thuẫn ngữ cảnh khi người dùng hỏi trực tiếp về tình trạng da khác trong nội dung tin nhắn.
 
 ---
 
