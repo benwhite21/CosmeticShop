@@ -49,6 +49,28 @@
             border-top-left-radius: 12px;
             border-top-right-radius: 12px;
         }
+        .product-img-wrap {
+            position: relative;
+            overflow: hidden;
+            border-top-left-radius: 12px;
+            border-top-right-radius: 12px;
+        }
+        .product-img.out-of-stock {
+            opacity: 0.58;
+            filter: grayscale(40%);
+        }
+        .out-of-stock-badge {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(220, 53, 69, 0.92);
+            color: #fff;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 20px;
+            letter-spacing: 0.3px;
+        }
         .category-pill {
             text-decoration: none;
             padding: 8px 16px;
@@ -70,44 +92,7 @@
 <body class="bg-light">
 
 <!-- 1. Header / Navbar -->
-<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top">
-    <div class="container">
-        <a class="navbar-brand" th:href="@{/}">
-            <i class="fa-solid fa-spa me-2"></i>CosmeticShop
-        </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-
-        <div class="collapse navbar-collapse" id="navbarContent">
-            <!-- Form Tìm Kiếm -->
-            <form class="d-flex mx-auto col-lg-5 my-2 my-lg-0" method="get" th:action="@{/}">
-                <div class="input-group">
-                    <input class="form-control" type="search" name="keyword" th:value="${keyword}" placeholder="Tìm son dưỡng, kem chống nắng, serum...">
-                    <button class="btn btn-primary-custom" type="submit">
-                        <i class="fa-solid fa-magnifying-glass"></i>
-                    </button>
-                </div>
-            </form>
-
-            <ul class="navbar-nav ms-auto align-items-center">
-                <li class="nav-item me-3">
-                    <a class="nav-link position-relative" th:href="@{/cart}">
-                        <i class="fa-solid fa-bag-shopping fs-5 text-secondary"></i>
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" id="cartCountBadge">
-                            0
-                        </span>
-                    </a>
-                </li>
-                <li class="nav-item" id="authSection">
-                    <a class="btn btn-outline-secondary btn-sm rounded-pill px-3" th:href="@{/login}">
-                        <i class="fa-regular fa-user me-1"></i> Đăng nhập
-                    </a>
-                </li>
-            </ul>
-        </div>
-    </div>
-</nav>
+<div th:replace="~{fragments/navbar :: customerNavbar}"></div>
 
 <!-- 2. Main Content -->
 <div class="container my-4">
@@ -150,8 +135,14 @@
         <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4">
             <div class="col" th:each="product : ${products}">
                 <div class="card h-100 product-card shadow-sm">
-                    <a th:href="@{/products/{id}(id=${product.id})}">
-                        <img th:src="${product.imageUrl}" class="card-img-top product-img" alt="Sản phẩm">
+                    <a th:href="@{/products/{id}(id=${product.id})}" class="product-img-wrap d-block">
+                        <img th:src="${product.imageUrl}"
+                             class="card-img-top product-img"
+                             th:classappend="${product.stock == null || product.stock <= 0} ? 'out-of-stock' : ''"
+                             alt="Sản phẩm">
+                        <span th:if="${product.stock == null || product.stock <= 0}" class="out-of-stock-badge">
+                            <i class="fa-solid fa-ban me-1"></i>Hết hàng
+                        </span>
                     </a>
                     <div class="card-body d-flex flex-column">
                         <small class="text-muted" th:text="${product.brand != null ? product.brand.name : 'Chính hãng'}"></small>
@@ -161,12 +152,16 @@
                         <div class="mt-auto">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="fw-bold text-danger fs-6"
-                                      th:text="${product.price != null ? #numbers.formatDecimal(product.price, 0, 'COMMA', 0, 'POINT') + ' đ' : 'Liên hệ'}">
+                                      th:text="${product.price != null ? #numbers.formatDecimal(product.price, 1, 'POINT', 0, 'COMMA') + ' đ' : 'Liên hệ'}">
                                 </span>
-                                <small class="text-muted">Kho: <span th:text="${product.stock}"></span></small>
+                                <small th:if="${product.stock != null && product.stock > 0}" class="text-muted">Kho: <span th:text="${product.stock}"></span></small>
+                                <small th:if="${product.stock == null || product.stock <= 0}" class="text-danger fw-semibold">Hết hàng</small>
                             </div>
-                            <a th:href="@{/products/{id}(id=${product.id})}" class="btn btn-outline-danger w-100 rounded-pill btn-sm">
-                                <i class="fa-solid fa-eye me-1"></i> Xem chi tiết
+                            <a th:href="@{/products/{id}(id=${product.id})}"
+                               class="btn w-100 rounded-pill btn-sm"
+                               th:classappend="${product.stock != null && product.stock > 0} ? 'btn-outline-danger' : 'btn-outline-secondary'">
+                                <i class="fa-solid fa-eye me-1"></i>
+                                <span th:text="${product.stock != null && product.stock > 0 ? 'Xem chi tiết' : 'Xem chi tiết (Hết hàng)'}">Xem chi tiết</span>
                             </a>
                         </div>
                     </div>
@@ -205,78 +200,5 @@
 <div th:replace="~{ai-chat :: chatWidget}"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-    // Kiểm tra trạng thái đăng nhập từ localStorage để cập nhật Navbar
-    const token = localStorage.getItem('token');
-    const userStr = localStorage.getItem('user');
-    const user = userStr ? JSON.parse(userStr) : null;
-
-    if (user && (user.fullName || user.username)) {
-        const roles = user.roles || (user.role ? [user.role] : []);
-        const isAdmin = roles.some(r => r === 'ADMIN' || r === 'ROLE_ADMIN');
-
-        const adminMenuHtml = isAdmin ? `
-            <li>
-                <a class="dropdown-item small text-danger fw-bold" href="/admin/dashboard">
-                    <i class="fa-solid fa-chart-pie me-2"></i>Thống kê quản trị
-                </a>
-            </li>
-            <li>
-                <a class="dropdown-item small text-danger fw-bold" href="/admin/products">
-                    <i class="fa-solid fa-pump-soap me-2"></i>Quản lý sản phẩm
-                </a>
-            </li>
-            <li>
-                <a class="dropdown-item small text-danger fw-bold" href="/admin/orders">
-                    <i class="fa-solid fa-boxes-stacked me-2"></i>Quản lý đơn hàng
-                </a>
-            </li>
-            <li>
-                <a class="dropdown-item small text-danger fw-bold" href="/admin/coupons">
-                    <i class="fa-solid fa-ticket me-2"></i>Quản lý Voucher
-                </a>
-            </li>
-            <li><hr class="dropdown-divider"></li>
-        ` : '';
-
-        document.getElementById('authSection').innerHTML = `
-            <div class="dropdown">
-                <button class="btn btn-sm ${isAdmin ? 'btn-dark' : 'btn-outline-dark'} rounded-pill dropdown-toggle px-3" type="button" data-bs-toggle="dropdown">
-                    <i class="fa-regular fa-circle-user me-1 ${isAdmin ? 'text-warning' : 'text-danger'}"></i>
-                    ${user.fullName || user.username}
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2 rounded-3">
-                    ${adminMenuHtml}
-                    <li><a class="dropdown-item small" href="/orders"><i class="fa-solid fa-box-archive me-2"></i>Đơn mua của tôi</a></li>
-                    <li><hr class="dropdown-divider"></li>
-                    <li>
-                        <a class="dropdown-item small text-secondary" href="javascript:void(0)" onclick="logout()">
-                            <i class="fa-solid fa-right-from-bracket me-2"></i>Đăng xuất
-                        </a>
-                    </li>
-                </ul>
-            </div>
-        `;
-
-        const userId = user.id || user.userId;
-        if (token && userId) {
-            fetch('/api/cart?userId=' + userId, {
-                headers: { 'Authorization': 'Bearer ' + token }
-            }).then(r => r.ok ? r.json() : null).then(cart => {
-                if (cart && Array.isArray(cart.items)) {
-                    const total = cart.items.reduce((sum, i) => sum + (i.quantity || 0), 0);
-                    const badge = document.getElementById('cartCountBadge');
-                    if (badge) badge.textContent = total;
-                }
-            }).catch(() => {});
-        }
-    }
-
-    function logout() {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        window.location.reload();
-    }
-</script>
 </body>
 </html>

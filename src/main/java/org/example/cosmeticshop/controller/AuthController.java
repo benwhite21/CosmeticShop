@@ -46,16 +46,29 @@ public class AuthController {
         String role = user.getPrimaryRoleName();
         String token = jwtService.generateToken(user.getEmail(), role);
 
-        return ResponseEntity.ok(new AuthResponse(token, user.getId(), user.getEmail(), user.getFullName(), role));
+        return ResponseEntity.ok(new AuthResponse(token, user.getId(), user.getEmail(), user.getFullName(), user.getPhone(), role));
     }
 
     @Operation(summary = "Đăng ký tài khoản người dùng mới")
     @PostMapping("/register")
     public ResponseEntity<?> register(@RequestBody User user) {
-        if (userRepository.findByEmail(user.getEmail()).isPresent()) {
+        if (user.getFullName() == null || user.getFullName().isBlank()) {
+            return ResponseEntity.badRequest().body("Họ và tên không được để trống!");
+        }
+        if (user.getEmail() == null || user.getEmail().isBlank()
+                || !user.getEmail().trim().matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
+            return ResponseEntity.badRequest().body("Email không hợp lệ!");
+        }
+        if (user.getPassword() == null || user.getPassword().length() < 6) {
+            return ResponseEntity.badRequest().body("Mật khẩu phải có ít nhất 6 ký tự!");
+        }
+        String cleanEmail = user.getEmail().trim();
+        if (userRepository.findByEmail(cleanEmail).isPresent()) {
             return ResponseEntity.badRequest().body("Email đã tồn tại trên hệ thống!");
         }
 
+        user.setEmail(cleanEmail);
+        user.setFullName(user.getFullName().trim());
         user.setPassword(passwordEncoder.encode(user.getPassword()));
 
         if (user.getRoles() == null || user.getRoles().isEmpty()) {

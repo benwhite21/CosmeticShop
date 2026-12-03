@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<div th:fragment="customerNavbar">
+    <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top">
+        <div class="container">
+            <a class="navbar-brand fw-bold" th:href="@{/}" style="color: #e85a71 !important; letter-spacing: 0.5px;">
+                <i class="fa-solid fa-spa me-2"></i>CosmeticShop
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#globalNavbarContent">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="globalNavbarContent">
+                <form class="d-flex mx-auto col-lg-5 my-2 my-lg-0" method="get" th:action="@{/}">
+                    <div class="input-group">
+                        <input class="form-control" type="search" name="keyword" th:value="${keyword}" placeholder="Tìm son dưỡng, kem chống nắng, serum...">
+                        <button class="btn text-white" style="background-color: #e85a71;" type="submit" aria-label="Tìm kiếm">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </button>
+                    </div>
+                </form>
+
+                <ul class="navbar-nav ms-auto align-items-center">
+                    <li class="nav-item me-3">
+                        <a class="nav-link position-relative" th:href="@{/cart}" title="Giỏ hàng">
+                            <i class="fa-solid fa-bag-shopping fs-5 text-secondary"></i>
+                            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" id="cartCountBadge">
+                                0
+                            </span>
+                        </a>
+                    </li>
+                    <li class="nav-item" id="authSection">
+                        <a class="btn btn-outline-secondary btn-sm rounded-pill px-3" th:href="@{/login}">
+                            <i class="fa-regular fa-user me-1"></i> Đăng nhập
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Global Toast Container -->
+    <div id="globalToastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090; margin-top: 60px;"></div>
+
+    <script>
+        (function () {
+            window.showToast = function (message, type = 'info') {
+                const container = document.getElementById('globalToastContainer');
+                if (!container || typeof bootstrap === 'undefined') {
+                    console.log('[' + type + '] ' + message);
+                    return;
+                }
+                const bgMap = {
+                    success: 'text-bg-success',
+                    danger: 'text-bg-danger',
+                    warning: 'text-bg-warning',
+                    info: 'text-bg-dark'
+                };
+                const iconMap = {
+                    success: 'fa-circle-check',
+                    danger: 'fa-circle-exclamation',
+                    warning: 'fa-triangle-exclamation',
+                    info: 'fa-circle-info'
+                };
+                const toastEl = document.createElement('div');
+                toastEl.className = `toast align-items-center border-0 shadow ${bgMap[type] || 'text-bg-dark'}`;
+                toastEl.setAttribute('role', 'alert');
+                toastEl.innerHTML = `
+                    <div class="d-flex">
+                        <div class="toast-body small">
+                            <i class="fa-solid ${iconMap[type] || 'fa-circle-info'} me-2"></i>${message}
+                        </div>
+                        <button type="button" class="btn-close ${type === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast" aria-label="Đóng"></button>
+                    </div>
+                `;
+                container.appendChild(toastEl);
+                const toast = new bootstrap.Toast(toastEl, { delay: 3500 });
+                toast.show();
+                toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+            };
+
+            window.refreshGlobalCartBadge = function () {
+                const token = localStorage.getItem('token');
+                const userStr = localStorage.getItem('user');
+                if (!token || !userStr) return;
+                try {
+                    const user = JSON.parse(userStr);
+                    const userId = user.id || user.userId;
+                    if (!userId) return;
+                    fetch('/api/cart?userId=' + userId, {
+                        headers: { 'Authorization': 'Bearer ' + token }
+                    }).then(r => r.ok ? r.json() : null).then(cart => {
+                        if (cart && Array.isArray(cart.items)) {
+                            const total = cart.items.reduce((sum, i) => sum + (i.quantity || 0), 0);
+                            const badge = document.getElementById('cartCountBadge');
+                            if (badge) badge.textContent = total;
+                        }
+                    }).catch(() => {});
+                } catch (e) {}
+            };
+
+            window.globalLogout = function () {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                window.location.href = '/';
+            };
+
+            function initGlobalNavbar() {
+                const userStr = localStorage.getItem('user');
+                const authSection = document.getElementById('authSection');
+                if (!userStr || !authSection) return;
+                try {
+                    const user = JSON.parse(userStr);
+                    if (!user || (!user.fullName && !user.username)) return;
+                    const roles = user.roles || (user.role ? [user.role] : []);
+                    const isAdmin = roles.some(r => r === 'ADMIN' || r === 'ROLE_ADMIN');
+
+                    const adminMenuHtml = isAdmin ? `
+                        <li>
+                            <a class="dropdown-item small text-danger fw-bold" href="/admin/dashboard">
+                                <i class="fa-solid fa-chart-pie me-2"></i>Thống kê quản trị
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item small text-danger fw-bold" href="/admin/products">
+                                <i class="fa-solid fa-pump-soap me-2"></i>Quản lý sản phẩm
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item small text-danger fw-bold" href="/admin/orders">
+                                <i class="fa-solid fa-boxes-stacked me-2"></i>Quản lý đơn hàng
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item small text-danger fw-bold" href="/admin/coupons">
+                                <i class="fa-solid fa-ticket me-2"></i>Quản lý Voucher
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                    ` : '';
+
+                    authSection.innerHTML = `
+                        <div class="dropdown">
+                            <button class="btn btn-sm ${isAdmin ? 'btn-dark' : 'btn-outline-dark'} rounded-pill dropdown-toggle px-3" type="button" data-bs-toggle="dropdown">
+                                <i class="fa-regular fa-circle-user me-1 ${isAdmin ? 'text-warning' : 'text-danger'}"></i>
+                                ${user.fullName || user.username}
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2 rounded-3">
+                                ${adminMenuHtml}
+                                <li><a class="dropdown-item small" href="/orders"><i class="fa-solid fa-box-archive me-2"></i>Đơn mua của tôi</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <a class="dropdown-item small text-secondary" href="javascript:void(0)" onclick="globalLogout()">
+                                        <i class="fa-solid fa-right-from-bracket me-2"></i>Đăng xuất
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    `;
+                    window.refreshGlobalCartBadge();
+                } catch (e) {}
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initGlobalNavbar);
+            } else {
+                initGlobalNavbar();
+            }
+        })();
+    </script>
+</div>
+
+</body>
+</html>

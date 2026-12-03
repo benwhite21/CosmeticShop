@@ -4,8 +4,11 @@ import org.example.cosmeticshop.dto.OrderAdminDto;
 import org.example.cosmeticshop.dto.OrderRequest;
 import org.example.cosmeticshop.entity.Order;
 import org.example.cosmeticshop.entity.OrderStatus;
+import org.example.cosmeticshop.entity.User;
+import org.example.cosmeticshop.repository.UserRepository;
 import org.example.cosmeticshop.service.OrderService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -17,9 +20,11 @@ import java.util.Map;
 public class OrderController {
 
     private final OrderService orderService;
+    private final UserRepository userRepository;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, UserRepository userRepository) {
         this.orderService = orderService;
+        this.userRepository = userRepository;
     }
 
     // Đặt hàng mới (hỗ trợ cả /api/orders, /api/orders/checkout và nhận RequestBody nếu có hoặc request rỗng)
@@ -28,18 +33,26 @@ public class OrderController {
             @RequestParam Long userId,
             @RequestBody(required = false) OrderRequest request
     ) {
-        if (request == null) {
-            request = new OrderRequest();
+        try {
+            if (request == null) {
+                request = new OrderRequest();
+            }
+            Order order = orderService.placeOrder(userId, request);
+            return ResponseEntity.ok(order);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
         }
-        Order order = orderService.placeOrder(userId, request);
-        return ResponseEntity.ok(order);
     }
 
     // Đề phòng frontend gọi Checkout bằng GET /api/orders/checkout?userId=...
     @GetMapping("/orders/checkout")
     public ResponseEntity<?> checkoutByGet(@RequestParam Long userId) {
-        Order order = orderService.placeOrder(userId, new OrderRequest());
-        return ResponseEntity.ok(order);
+        try {
+            Order order = orderService.placeOrder(userId, new OrderRequest());
+            return ResponseEntity.ok(order);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 
     // Lấy toàn bộ đơn hàng (Hỗ trợ cả /api/admin/orders và /api/orders cho giao diện quản trị)
@@ -87,6 +100,30 @@ public class OrderController {
     @GetMapping("/orders/{orderId}")
     public ResponseEntity<Order> getOrderById(@PathVariable Long orderId) {
         return ResponseEntity.ok(orderService.getOrderById(orderId));
+    }
+
+    // Khách hàng tự hủy đơn khi đơn vẫn đang ở trạng thái PENDING
+    @PutMapping("/orders/{orderId}/cancel")
+    public ResponseEntity<?> cancelOrderByCustomer(@PathVariable Long orderId, Authentication authentication) {
+        try {
+            Order order = orderService.getOrderById(orderId);
+            if (authentication != null && authentication.isAuthenticated()) {
+                User authUser = userRepository.findByEmail(authentication.getName()).orElse(null);
+                boolean isAdmin = authentication.getAuthorities().stream()
+                        .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+                if (!isAdmin && (authUser == null || order.getUser() == null
+                        || !order.getUser().getId().equals(authUser.getId()))) {
+                    return ResponseEntity.status(403).body("Bạn không có quyền hủy đơn hàng này!");
+                }
+            }
+            if (order.getStatus() != OrderStatus.PENDING) {
+                return ResponseEntity.badRequest().body("Chỉ có thể hủy đơn hàng khi đang ở trạng thái Chờ xác nhận!");
+            }
+            Order cancelled = orderService.updateOrderStatus(orderId, OrderStatus.CANCELLED);
+            return ResponseEntity.ok(Map.of("message", "Đã hủy đơn hàng thành công!", "status", cancelled.getStatus()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 
     // Cập nhật trạng thái đơn hàng

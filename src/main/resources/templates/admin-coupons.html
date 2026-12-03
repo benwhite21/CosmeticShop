@@ -107,43 +107,43 @@
             <div class="modal-body">
                 <input type="hidden" id="couponId">
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Mã Voucher (*)</label>
+                    <label class="form-label small fw-semibold" for="cCode">Mã Voucher (*)</label>
                     <input type="text" class="form-control text-uppercase" id="cCode" placeholder="VD: SUMMER20" required>
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-6">
-                        <label class="form-label small fw-semibold">Loại giảm giá (*)</label>
+                        <label class="form-label small fw-semibold" for="cType">Loại giảm giá (*)</label>
                         <select class="form-select" id="cType" onchange="toggleMaxDiscountVisibility()">
                             <option value="PERCENT">Theo phần trăm (%)</option>
                             <option value="FIXED_AMOUNT">Số tiền cố định (đ)</option>
                         </select>
                     </div>
                     <div class="col-6">
-                        <label class="form-label small fw-semibold">Giá trị giảm (*)</label>
+                        <label class="form-label small fw-semibold" for="cValue">Giá trị giảm (*)</label>
                         <input type="number" class="form-control" id="cValue" min="1" required>
                     </div>
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-6">
-                        <label class="form-label small fw-semibold">Đơn tối thiểu (đ)</label>
+                        <label class="form-label small fw-semibold" for="cMinOrder">Đơn tối thiểu (đ)</label>
                         <input type="number" class="form-control" id="cMinOrder" min="0" placeholder="0">
                     </div>
                     <div class="col-6" id="maxDiscountGroup">
-                        <label class="form-label small fw-semibold">Giảm tối đa (đ)</label>
+                        <label class="form-label small fw-semibold" for="cMaxDiscount">Giảm tối đa (đ)</label>
                         <input type="number" class="form-control" id="cMaxDiscount" min="0" placeholder="Không giới hạn">
                     </div>
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-4">
-                        <label class="form-label small fw-semibold">Số lượt dùng</label>
+                        <label class="form-label small fw-semibold" for="cQuantity">Số lượt dùng</label>
                         <input type="number" class="form-control" id="cQuantity" min="0" placeholder="Không giới hạn">
                     </div>
                     <div class="col-4">
-                        <label class="form-label small fw-semibold">Ngày bắt đầu</label>
+                        <label class="form-label small fw-semibold" for="cStartDate">Ngày bắt đầu</label>
                         <input type="datetime-local" class="form-control form-control-sm" id="cStartDate">
                     </div>
                     <div class="col-4">
-                        <label class="form-label small fw-semibold">Ngày kết thúc</label>
+                        <label class="form-label small fw-semibold" for="cEndDate">Ngày kết thúc</label>
                         <input type="datetime-local" class="form-control form-control-sm" id="cEndDate">
                     </div>
                 </div>
@@ -160,14 +160,27 @@
     </div>
 </div>
 
+<div id="adminToastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     const token = localStorage.getItem('token');
     let couponList = [];
     const couponModal = new bootstrap.Modal(document.getElementById('couponModal'));
 
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('adminToastContainer');
+        const bgMap = { success: 'text-bg-success', danger: 'text-bg-danger', warning: 'text-bg-warning', info: 'text-bg-dark' };
+        const toastEl = document.createElement('div');
+        toastEl.className = `toast align-items-center border-0 shadow ${bgMap[type] || 'text-bg-dark'}`;
+        toastEl.setAttribute('role', 'alert');
+        toastEl.innerHTML = `<div class="d-flex"><div class="toast-body small">${message}</div><button type="button" class="btn-close ${type === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+        container.appendChild(toastEl);
+        new bootstrap.Toast(toastEl, { delay: 3200 }).show();
+        toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+    }
+
     if (!token) {
-        alert('Vui lòng đăng nhập với tài khoản Admin!');
         window.location.href = '/login';
     }
 
@@ -301,7 +314,7 @@
         const active = document.getElementById('cActive').checked;
 
         if (!code || isNaN(discountValue) || discountValue <= 0) {
-            alert('Vui lòng nhập mã voucher và giá trị giảm lớn hơn 0!');
+            showToast('Vui lòng nhập mã voucher và giá trị giảm lớn hơn 0!', 'warning');
             return;
         }
 
@@ -332,13 +345,14 @@
 
             if (res.ok) {
                 couponModal.hide();
+                showToast(id ? 'Cập nhật voucher thành công!' : 'Tạo voucher mới thành công!', 'success');
                 loadCoupons();
             } else {
                 const err = await res.text();
-                alert(err || 'Lưu voucher thất bại!');
+                showToast(err || 'Lưu voucher thất bại!', 'danger');
             }
         } catch (e) {
-            alert('Lỗi kết nối máy chủ!');
+            showToast('Lỗi kết nối máy chủ!', 'danger');
         }
     }
 
@@ -349,12 +363,13 @@
                 headers: { 'Authorization': 'Bearer ' + token }
             });
             if (res.ok) {
+                showToast('Đã cập nhật trạng thái voucher!', 'success');
                 loadCoupons();
             } else {
-                alert('Không thể đổi trạng thái voucher!');
+                showToast('Không thể đổi trạng thái voucher!', 'danger');
             }
         } catch (e) {
-            alert('Lỗi kết nối máy chủ!');
+            showToast('Lỗi kết nối máy chủ!', 'danger');
         }
     }
 
@@ -366,13 +381,14 @@
                 headers: { 'Authorization': 'Bearer ' + token }
             });
             if (res.ok) {
+                showToast('Đã xóa voucher thành công!', 'success');
                 loadCoupons();
             } else {
                 const err = await res.text();
-                alert(err || 'Không thể xóa mã voucher (có thể đã được sử dụng trong đơn hàng)!');
+                showToast(err || 'Không thể xóa mã voucher (có thể đã được sử dụng trong đơn hàng)!', 'danger');
             }
         } catch (e) {
-            alert('Lỗi kết nối máy chủ!');
+            showToast('Lỗi kết nối máy chủ!', 'danger');
         }
     }
 

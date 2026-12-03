@@ -4,6 +4,7 @@ import org.example.cosmeticshop.entity.Product;
 import org.example.cosmeticshop.repository.BrandRepository;
 import org.example.cosmeticshop.repository.CategoryRepository;
 import org.example.cosmeticshop.repository.ProductRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -115,7 +116,11 @@ public class AdminProductController {
         if (!productRepository.existsById(id)) {
             return ResponseEntity.notFound().build();
         }
-        productRepository.deleteById(id);
-        return ResponseEntity.ok().build();
+        try {
+            productRepository.deleteById(id);
+            return ResponseEntity.ok().build();
+        } catch (DataIntegrityViolationException e) {
+            return ResponseEntity.badRequest().body("Không thể xóa sản phẩm đã có trong đơn hàng!");
+        }
     }
 }

@@ -19,19 +19,27 @@
 <body class="bg-light">
 
 <!-- Navbar -->
-<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top">
-    <div class="container">
-        <a class="navbar-brand" th:href="@{/}">
-            <i class="fa-solid fa-spa me-2"></i>CosmeticShop
-        </a>
+<div th:replace="~{fragments/navbar :: customerNavbar}"></div>
+
+<div class="container my-5" style="max-width: 920px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <h4 class="fw-bold m-0"><i class="fa-solid fa-box-archive text-danger me-2"></i>Lịch sử đơn mua</h4>
         <a th:href="@{/}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-            <i class="fa-solid fa-arrow-left me-1"></i> Về cửa hàng
+            <i class="fa-solid fa-store me-1"></i> Tiếp tục mua sắm
         </a>
     </div>
-</nav>
 
-<div class="container my-5" style="max-width: 900px;">
-    <h4 class="fw-bold mb-4"><i class="fa-solid fa-box-archive text-danger me-2"></i>Lịch sử đơn mua</h4>
+    <!-- Bộ lọc trạng thái đơn mua -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <button class="btn btn-sm btn-dark rounded-pill order-filter-btn active" onclick="filterCustomerOrders('ALL', this)">Tất cả</button>
+            <button class="btn btn-sm btn-outline-warning rounded-pill order-filter-btn" onclick="filterCustomerOrders('PENDING', this)">Chờ xác nhận</button>
+            <button class="btn btn-sm btn-outline-info rounded-pill order-filter-btn" onclick="filterCustomerOrders('CONFIRMED', this)">Đã xác nhận</button>
+            <button class="btn btn-sm btn-outline-primary rounded-pill order-filter-btn" onclick="filterCustomerOrders('SHIPPING', this)">Đang giao</button>
+            <button class="btn btn-sm btn-outline-success rounded-pill order-filter-btn" onclick="filterCustomerOrders('DELIVERED', this)">Giao thành công</button>
+            <button class="btn btn-sm btn-outline-secondary rounded-pill order-filter-btn" onclick="filterCustomerOrders('CANCELLED', this)">Đã hủy</button>
+        </div>
+    </div>
 
     <div id="ordersContainer">
         <!-- JS render danh sách đơn hàng -->
@@ -54,9 +62,10 @@
     const userStr = localStorage.getItem('user');
     const user = userStr ? JSON.parse(userStr) : null;
     const userId = user ? (user.id || user.userId) : null;
+    let allCustomerOrders = [];
+    let currentOrderFilter = 'ALL';
 
     if (!token || !userId) {
-        alert('Vui lòng đăng nhập để xem đơn mua!');
         window.location.href = '/login';
     }
 
@@ -68,6 +77,13 @@
         'CANCELLED': { text: 'Đã hủy', class: 'bg-secondary-subtle text-secondary' }
     };
 
+    function filterCustomerOrders(status, btnEl) {
+        currentOrderFilter = status;
+        document.querySelectorAll('.order-filter-btn').forEach(b => b.classList.remove('active', 'btn-dark'));
+        if (btnEl) btnEl.classList.add('active', 'btn-dark');
+        renderOrders();
+    }
+
     async function loadOrders() {
         try {
             const res = await fetch(`/api/orders/user/${userId}`, {
@@ -75,8 +91,8 @@
             });
 
             if (res.ok) {
-                const orders = await res.json();
-                renderOrders(orders);
+                allCustomerOrders = await res.json();
+                renderOrders();
             } else if (res.status === 401) {
                 localStorage.clear();
                 window.location.href = '/login';
@@ -86,11 +102,35 @@
         }
     }
 
-    function renderOrders(orders) {
+    async function cancelMyOrder(orderId) {
+        if (!confirm(`Bạn có chắc muốn hủy đơn hàng #${orderId} không?`)) return;
+        try {
+            const res = await fetch(`/api/orders/${orderId}/cancel`, {
+                method: 'PUT',
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (res.ok) {
+                showToast(`Đã hủy đơn hàng #${orderId} thành công!`, 'success');
+                loadOrders();
+            } else {
+                const err = await res.text();
+                showToast(err || 'Không thể hủy đơn hàng này!', 'danger');
+            }
+        } catch (e) {
+            showToast('Lỗi kết nối máy chủ!', 'danger');
+        }
+    }
+
+    function renderOrders() {
         const container = document.getElementById('ordersContainer');
         const emptyBox = document.getElementById('emptyOrders');
 
+        const orders = currentOrderFilter === 'ALL'
+            ? allCustomerOrders
+            : allCustomerOrders.filter(o => o.status === currentOrderFilter);
+
         if (!orders || orders.length === 0) {
+            container.innerHTML = '';
             emptyBox.classList.remove('d-none');
             return;
         }
@@ -103,18 +143,31 @@
             const dateStr = order.createdAt ? new Date(order.createdAt).toLocaleString('vi-VN') : 'Mới đây';
             const total = Number(order.finalAmount != null ? order.finalAmount : (order.totalAmount || 0));
             const discount = Number(order.discountAmount || 0);
-            const itemsList = (order.items || []).map(i => `
-                <li class="d-flex justify-content-between small text-secondary py-1">
-                    <span>${i.productName} <span class="text-muted">x${i.quantity}</span></span>
-                    <span class="fw-semibold">${Number(i.subtotal || 0).toLocaleString('vi-VN')} đ</span>
-                </li>
-            `).join('');
+            const itemsList = (order.items || []).map(i => {
+                const prodId = i.product ? i.product.id : null;
+                const prodLink = prodId
+                    ? `<a href="/products/${prodId}" class="text-decoration-none text-dark fw-semibold">${i.productName}</a>`
+                    : `<span class="fw-semibold">${i.productName}</span>`;
+                const reviewCta = (order.status === 'DELIVERED' && prodId)
+                    ? `<a href="/products/${prodId}#reviewSection" class="btn btn-outline-warning btn-sm rounded-pill py-0 px-2 ms-2" style="font-size: 0.72rem;"><i class="fa-solid fa-star me-1"></i>Viết đánh giá</a>`
+                    : '';
+                return `
+                    <li class="d-flex flex-wrap justify-content-between align-items-center small text-secondary py-1 border-bottom border-light">
+                        <div>${prodLink} <span class="text-muted">x${i.quantity}</span>${reviewCta}</div>
+                        <span class="fw-semibold text-dark">${Number(i.subtotal || 0).toLocaleString('vi-VN')} đ</span>
+                    </li>
+                `;
+            }).join('');
 
             const timelineParts = [];
             if (order.confirmedAt) timelineParts.push(`Xác nhận: ${new Date(order.confirmedAt).toLocaleString('vi-VN')}`);
             if (order.shippingAt) timelineParts.push(`Đang giao: ${new Date(order.shippingAt).toLocaleString('vi-VN')}`);
             if (order.deliveredAt) timelineParts.push(`Đã nhận: ${new Date(order.deliveredAt).toLocaleString('vi-VN')}`);
             if (order.cancelledAt) timelineParts.push(`Đã hủy: ${new Date(order.cancelledAt).toLocaleString('vi-VN')}`);
+
+            const cancelBtnHtml = order.status === 'PENDING'
+                ? `<button class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="cancelMyOrder(${order.id})"><i class="fa-solid fa-xmark me-1"></i>Hủy đơn</button>`
+                : '';
 
             const card = document.createElement('div');
             card.className = 'card order-card bg-white p-4 mb-3 shadow-sm';
@@ -139,16 +192,19 @@
                     ${itemsList ? `<ul class="list-unstyled bg-light rounded-3 p-2 mb-2">${itemsList}</ul>` : ''}
                     ${timelineParts.length > 0 ? `<div class="small text-muted"><i class="fa-solid fa-timeline me-1 text-danger"></i> ${timelineParts.join(' &bull; ')}</div>` : ''}
                 </div>
-                <div class="d-flex justify-content-between align-items-center pt-3 border-top">
-                    <span class="text-muted small">Tổng thanh toán${discount > 0 ? ` (Đã giảm ${discount.toLocaleString('vi-VN')} đ)` : ''}:</span>
-                    <span class="fw-bold text-danger fs-5">${total.toLocaleString('vi-VN')} đ</span>
+                <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top gap-2">
+                    <div>${cancelBtnHtml}</div>
+                    <div class="text-end">
+                        <span class="text-muted small me-2">Tổng thanh toán${discount > 0 ? ` (Đã giảm ${discount.toLocaleString('vi-VN')} đ)` : ''}:</span>
+                        <span class="fw-bold text-danger fs-5">${total.toLocaleString('vi-VN')} đ</span>
+                    </div>
                 </div>
             `;
             container.appendChild(card);
         });
     }
 
-    window.onload = loadOrders;
+    document.addEventListener('DOMContentLoaded', loadOrders);
 </script>
 </body>
 </html>

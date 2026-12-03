@@ -151,7 +151,7 @@ public class DataInitializer implements CommandLineRunner {
             c1.setMaxDiscountAmount(BigDecimal.valueOf(50000));
             c1.setQuantity(100);
             c1.setStartDate(LocalDateTime.now().minusDays(1));
-            c1.setEndDate(LocalDateTime.now().plusMonths(1));
+            c1.setEndDate(LocalDateTime.now().plusMonths(3));
             c1.setActive(true);
             couponRepository.save(c1);
 
@@ -162,11 +162,112 @@ public class DataInitializer implements CommandLineRunner {
             c2.setMinOrderAmount(BigDecimal.valueOf(300000));
             c2.setQuantity(50);
             c2.setStartDate(LocalDateTime.now().minusDays(1));
-            c2.setEndDate(LocalDateTime.now().plusMonths(1));
+            c2.setEndDate(LocalDateTime.now().plusMonths(3));
             c2.setActive(true);
             couponRepository.save(c2);
 
             System.out.println(">> Đã khởi tạo 2 mã giảm giá mẫu: CHAOBANMOI và SALE50K");
+        } else {
+            // Gia hạn lại các mã mẫu mặc định nếu đã hết hạn trong CSDL cũ
+            LocalDateTime now = LocalDateTime.now();
+            for (String sampleCode : new String[]{"CHAOBANMOI", "SALE50K"}) {
+                couponRepository.findByCodeIgnoreCase(sampleCode).ifPresent(c -> {
+                    boolean changed = false;
+                    if (c.getEndDate() != null && c.getEndDate().isBefore(now)) {
+                        c.setEndDate(now.plusMonths(3));
+                        changed = true;
+                    }
+                    if (!c.isActive()) {
+                        c.setActive(true);
+                        changed = true;
+                    }
+                    if (c.getQuantity() != null && c.getQuantity() <= 0) {
+                        c.setQuantity(50);
+                        changed = true;
+                    }
+                    if (changed) {
+                        couponRepository.save(c);
+                        System.out.println(">> Đã gia hạn mã voucher mẫu: " + c.getCode());
+                    }
+                });
+            }
         }
+
+        repairMismatchedProductCatalog(catMakeup, catSkincare, brandMac, brandLaRoche);
+    }
+
+    private void repairMismatchedProductCatalog(Category catMakeup, Category catSkincare,
+                                                Brand brandMac, Brand brandLaRoche) {
+        Brand brandLoreal = brandRepository.findByName("L'Oreal Paris")
+                .orElseGet(() -> {
+                    Brand b = new Brand();
+                    b.setName("L'Oreal Paris");
+                    b.setSlug("loreal-paris");
+                    return brandRepository.save(b);
+                });
+        Brand brandKlairs = brandRepository.findByName("Klairs")
+                .orElseGet(() -> {
+                    Brand b = new Brand();
+                    b.setName("Klairs");
+                    b.setSlug("klairs");
+                    return brandRepository.save(b);
+                });
+
+        for (Product p : productRepository.findAll()) {
+            if (p.getName() == null) continue;
+            String lower = p.getName().toLowerCase();
+            boolean changed = false;
+
+            // Sửa danh mục cho sản phẩm trang điểm vs chăm sóc da (giữ nguyên nhóm Tóc & Cơ thể)
+            boolean isMakeup = lower.contains("son ") || lower.contains("kem nền") || lower.contains("phấn nước") || lower.contains("cushion");
+            boolean isSkincare = lower.contains("kem chống nắng") || lower.contains("tẩy trang")
+                    || lower.contains("serum") || lower.contains("kem dưỡng")
+                    || lower.contains("sữa rửa mặt") || lower.contains("mặt nạ")
+                    || lower.contains("tẩy tế bào chết") || lower.contains("nước hoa hồng")
+                    || lower.contains("cicaplast");
+            boolean isBodyHair = lower.contains("dầu gội") || lower.contains("dầu dưỡng tóc") || lower.contains("sữa tắm");
+
+            if (!isBodyHair) {
+                if (isMakeup && (p.getCategory() == null || !catMakeup.getId().equals(p.getCategory().getId()))) {
+                    p.setCategory(catMakeup);
+                    changed = true;
+                } else if (isSkincare && !isMakeup && (p.getCategory() == null || !catSkincare.getId().equals(p.getCategory().getId()))) {
+                    p.setCategory(catSkincare);
+                    changed = true;
+                }
+            }
+
+            // Sửa thương hiệu bị gắn nhầm
+            if ((lower.contains("la roche-posay") || lower.contains("cicaplast"))
+                    && (p.getBrand() == null || !brandLaRoche.getId().equals(p.getBrand().getId()))) {
+                p.setBrand(brandLaRoche);
+                changed = true;
+            } else if ((lower.contains("l'oreal") || lower.contains("loreal"))
+                    && (p.getBrand() == null || !brandLoreal.getId().equals(p.getBrand().getId()))) {
+                p.setBrand(brandLoreal);
+                changed = true;
+            } else if (lower.contains("klairs")
+                    && (p.getBrand() == null || !brandKlairs.getId().equals(p.getBrand().getId()))) {
+                p.setBrand(brandKlairs);
+                changed = true;
+            } else if ((lower.contains("m.a.c") || lower.contains(" mac "))
+                    && (p.getBrand() == null || !brandMac.getId().equals(p.getBrand().getId()))) {
+                p.setBrand(brandMac);
+                changed = true;
+            }
+
+            if (changed) {
+                productRepository.save(p);
+            }
+        }
+
+        // Xóa thương hiệu trùng "MAC Cosmetics" nếu không còn sản phẩm nào tham chiếu
+        brandRepository.findByName("MAC Cosmetics").ifPresent(dupBrand -> {
+            boolean inUse = productRepository.findAll().stream()
+                    .anyMatch(p -> p.getBrand() != null && dupBrand.getId().equals(p.getBrand().getId()));
+            if (!inUse) {
+                brandRepository.delete(dupBrand);
+            }
+        });
     }
 }

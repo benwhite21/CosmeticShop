@@ -46,16 +46,7 @@
 <body class="bg-light">
 
 <!-- Navbar -->
-<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top">
-    <div class="container">
-        <a class="navbar-brand" th:href="@{/}">
-            <i class="fa-solid fa-spa me-2"></i>CosmeticShop
-        </a>
-        <a th:href="@{/}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-            <i class="fa-solid fa-arrow-left me-1"></i> Quay lại cửa hàng
-        </a>
-    </div>
-</nav>
+<div th:replace="~{fragments/navbar :: customerNavbar}"></div>
 
 <!-- Main Detail -->
 <div class="container my-5">
@@ -80,7 +71,7 @@
                 <h2 class="fw-bold my-2" th:text="${product.name}"></h2>
 
                 <h3 class="fw-bold text-danger my-3"
-                    th:text="${product.price != null ? #numbers.formatDecimal(product.price, 0, 'COMMA', 0, 'POINT') + ' đ' : 'Liên hệ'}">
+                    th:text="${product.price != null ? #numbers.formatDecimal(product.price, 1, 'POINT', 0, 'COMMA') + ' đ' : 'Liên hệ'}">
                 </h3>
 
                 <div class="mb-3 text-muted">
@@ -119,7 +110,7 @@
     </div>
 
     <!-- Khu vực Đánh giá & Nhận xét -->
-    <div class="card border-0 shadow-sm rounded-4 p-4">
+    <div id="reviewSection" class="card border-0 shadow-sm rounded-4 p-4">
         <h5 class="fw-bold mb-3"><i class="fa-solid fa-star text-warning me-2"></i>Đánh giá từ khách hàng</h5>
 
         <!-- Điểm đánh giá trung bình -->
@@ -141,13 +132,13 @@
         </div>
 
         <!-- Thông báo điều kiện đánh giá -->
-        <div id="reviewEligibilityNotice" class="alert alert-info border-0 rounded-4 small d-none mb-4">
+        <div id="reviewEligibilityNotice" class="alert alert-info border-0 rounded-4 small mb-4">
             <i class="fa-solid fa-circle-info me-1"></i>
-            <span id="reviewEligibilityText">Chỉ khách hàng đã mua và nhận hàng thành công sản phẩm này mới có thể gửi đánh giá.</span>
+            <span id="reviewEligibilityText">Đang kiểm tra điều kiện đánh giá...</span>
         </div>
 
-        <!-- Form gửi đánh giá -->
-        <div id="reviewFormContainer" class="border p-3 rounded-4 mb-4 bg-white">
+        <!-- Form gửi đánh giá (mặc định ẩn, chỉ hiện khi đã mua và nhận hàng thành công) -->
+        <div id="reviewFormContainer" class="border p-3 rounded-4 mb-4 bg-white d-none">
             <h6 class="fw-bold mb-2">Viết đánh giá của bạn</h6>
             <div class="d-flex align-items-center mb-2">
                 <span class="me-3 small text-muted">Chất lượng:</span>
@@ -224,6 +215,12 @@
 
         const user = JSON.parse(userStr);
         const userId = user.id || user.userId;
+        if (!userId) {
+            formEl.classList.add('d-none');
+            textEl.innerText = 'Không xác định được tài khoản. Vui lòng đăng nhập lại.';
+            noticeEl.classList.remove('d-none');
+            return;
+        }
         try {
             const res = await fetch(`/api/reviews/can-review?userId=${userId}&productId=${currentProductId}`);
             if (res.ok) {
@@ -236,9 +233,16 @@
                     textEl.innerText = 'Bạn chỉ có thể viết đánh giá sau khi đã đặt mua và nhận hàng thành công sản phẩm này.';
                     noticeEl.classList.remove('d-none');
                 }
+            } else {
+                formEl.classList.add('d-none');
+                textEl.innerText = 'Bạn chỉ có thể viết đánh giá sau khi đã đặt mua và nhận hàng thành công sản phẩm này.';
+                noticeEl.classList.remove('d-none');
             }
         } catch (e) {
             console.error('Lỗi kiểm tra quyền đánh giá:', e);
+            formEl.classList.add('d-none');
+            textEl.innerText = 'Không thể kiểm tra điều kiện đánh giá lúc này.';
+            noticeEl.classList.remove('d-none');
         }
     }
 
@@ -337,8 +341,8 @@
         const userStr = localStorage.getItem('user');
 
         if (!token || !userStr) {
-            alert('Vui lòng đăng nhập để gửi đánh giá!');
-            window.location.href = '/login';
+            showToast('Vui lòng đăng nhập để gửi đánh giá!', 'warning');
+            setTimeout(() => window.location.href = '/login', 900);
             return;
         }
 
@@ -362,15 +366,15 @@
             });
 
             if (res.ok) {
-                alert('Cảm ơn bạn đã gửi đánh giá!');
+                showToast('Cảm ơn bạn đã gửi đánh giá!', 'success');
                 document.getElementById('reviewComment').value = '';
                 loadReviews();
             } else {
                 const err = await res.text();
-                alert('Gửi đánh giá thất bại: ' + err);
+                showToast(err || 'Gửi đánh giá thất bại!', 'danger');
             }
         } catch (e) {
-            alert('Lỗi kết nối máy chủ!');
+            showToast('Lỗi kết nối máy chủ!', 'danger');
         }
     }
 
@@ -379,8 +383,8 @@
         const userStr = localStorage.getItem('user');
 
         if (!token || !userStr) {
-            alert('Vui lòng đăng nhập để thêm sản phẩm vào giỏ!');
-            window.location.href = '/login';
+            showToast('Vui lòng đăng nhập để thêm sản phẩm vào giỏ!', 'warning');
+            setTimeout(() => window.location.href = '/login', 900);
             return;
         }
 
@@ -394,7 +398,7 @@
         if (currentProductStock <= 0) {
             warningBox.innerText = 'Sản phẩm đã hết hàng (còn 0 sản phẩm trong kho).';
             warningBox.classList.remove('d-none');
-            alert('Sản phẩm đã hết hàng (còn 0 sản phẩm trong kho).');
+            showToast('Sản phẩm đã hết hàng (còn 0 sản phẩm trong kho).', 'warning');
             return;
         }
 
@@ -403,7 +407,7 @@
             warningBox.innerText = msg;
             warningBox.classList.remove('d-none');
             qtyInput.value = currentProductStock;
-            alert(msg);
+            showToast(msg, 'warning');
             return;
         }
 
@@ -419,26 +423,25 @@
 
             if (res.ok) {
                 warningBox.classList.add('d-none');
-                if (confirm('Thêm vào giỏ hàng thành công! Bạn có muốn đến giỏ hàng ngay?')) {
-                    window.location.href = '/cart';
-                }
+                if (window.refreshGlobalCartBadge) window.refreshGlobalCartBadge();
+                showToast('Đã thêm vào giỏ hàng! <a href="/cart" class="text-white fw-bold text-decoration-underline ms-1">Xem giỏ hàng</a>', 'success');
             } else {
                 const errText = await res.text();
                 warningBox.innerText = errText || `Trong kho chỉ còn ${currentProductStock} sản phẩm.`;
                 warningBox.classList.remove('d-none');
-                alert(errText || `Trong kho chỉ còn ${currentProductStock} sản phẩm.`);
+                showToast(errText || `Trong kho chỉ còn ${currentProductStock} sản phẩm.`, 'warning');
             }
         } catch (err) {
             console.error('Lỗi kết nối:', err);
-            alert('Lỗi kết nối máy chủ!');
+            showToast('Lỗi kết nối máy chủ!', 'danger');
         }
     }
 
-    window.onload = function() {
+    document.addEventListener('DOMContentLoaded', function() {
         setRating(5);
         loadReviews();
         checkReviewEligibility();
-    };
+    });
 </script>
 </body>
 </html>

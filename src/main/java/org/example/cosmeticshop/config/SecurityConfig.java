@@ -76,13 +76,17 @@ public class SecurityConfig {
                                 "/api/coupons/available"
                         ).permitAll()
 
-                        // 5. API đơn hàng & giỏ hàng: cho phép người dùng/admin có token thực thi
+                        // 5. API đơn hàng chỉ dành cho Admin (xem toàn bộ đơn & đổi trạng thái)
+                        .requestMatchers(HttpMethod.GET, "/api/orders").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/orders/*/status").hasRole("ADMIN")
+
+                        // 6. API đơn hàng & giỏ hàng: cho phép người dùng/admin có token thực thi
                         .requestMatchers("/api/orders/**", "/api/cart/**").authenticated()
 
-                        // 6. API quản trị hệ thống
+                        // 7. API quản trị hệ thống
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
-                        // 7. Quy tắc cuối cùng
+                        // 8. Quy tắc cuối cùng
                         .anyRequest().authenticated()
                 );
 

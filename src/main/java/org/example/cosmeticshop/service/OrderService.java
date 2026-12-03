@@ -21,29 +21,19 @@ import java.util.concurrent.atomic.AtomicLong;
 @Service
 public class OrderService {
 
-    @Autowired(required = false)
     private OrderRepository orderRepository;
-
-    @Autowired(required = false)
     private ProductRepository productRepository;
-
-    @Autowired(required = false)
     private UserRepository userRepository;
-
-    @Autowired(required = false)
     private CartService cartService;
-
-    @Autowired(required = false)
     private CouponRepository couponRepository;
 
-    private ProductService productService;
     private final List<Order> memoryOrders = new ArrayList<>();
     private final AtomicLong orderIdGen = new AtomicLong(1);
 
     public OrderService() {}
 
     public OrderService(ProductService productService) {
-        this.productService = productService;
+        // Constructor tương thích với unit test bộ nhớ tạm
     }
 
     public OrderService(OrderRepository orderRepository,
@@ -137,6 +127,10 @@ public class OrderService {
             if (currentStatus == OrderStatus.CANCELLED) {
                 throw new IllegalStateException("Đơn hàng đã hủy trước đó, không thể cập nhật lại trạng thái!");
             }
+            if (newStatus != OrderStatus.CANCELLED && statusRank(newStatus) < statusRank(currentStatus)) {
+                throw new IllegalStateException("Không thể chuyển ngược trạng thái đơn hàng từ "
+                        + currentStatus.getDescription() + " về " + newStatus.getDescription() + "!");
+            }
             if (newStatus == OrderStatus.CANCELLED) {
                 if (currentStatus == OrderStatus.SHIPPING) {
                     throw new IllegalStateException("Không thể hủy đơn hàng đang vận chuyển!");
@@ -163,20 +157,17 @@ public class OrderService {
             }
 
             LocalDateTime now = LocalDateTime.now();
-            switch (newStatus) {
-                case CONFIRMED -> {
-                    if (order.getConfirmedAt() == null) order.setConfirmedAt(now);
-                }
-                case SHIPPING -> {
-                    if (order.getShippingAt() == null) order.setShippingAt(now);
-                }
-                case DELIVERED -> {
-                    if (order.getDeliveredAt() == null) order.setDeliveredAt(now);
-                }
-                case CANCELLED -> {
-                    if (order.getCancelledAt() == null) order.setCancelledAt(now);
-                }
-                default -> {}
+            if (newStatus == OrderStatus.CONFIRMED) {
+                if (order.getConfirmedAt() == null) order.setConfirmedAt(now);
+            } else if (newStatus == OrderStatus.SHIPPING) {
+                if (order.getConfirmedAt() == null) order.setConfirmedAt(now);
+                if (order.getShippingAt() == null) order.setShippingAt(now);
+            } else if (newStatus == OrderStatus.DELIVERED) {
+                if (order.getConfirmedAt() == null) order.setConfirmedAt(now);
+                if (order.getShippingAt() == null) order.setShippingAt(now);
+                if (order.getDeliveredAt() == null) order.setDeliveredAt(now);
+            } else if (newStatus == OrderStatus.CANCELLED) {
+                if (order.getCancelledAt() == null) order.setCancelledAt(now);
             }
             order.setUpdatedAt(now);
             order.setStatus(newStatus);
@@ -220,13 +211,22 @@ public class OrderService {
             throw new IllegalStateException("Giỏ hàng đang trống, không thể tạo đơn hàng");
         }
 
+        String shippingAddress = (request.getShippingAddress() != null && !request.getShippingAddress().isBlank())
+                ? request.getShippingAddress().trim()
+                : user.getAddress();
+        if (shippingAddress == null || shippingAddress.isBlank()) {
+            throw new IllegalArgumentException("Địa chỉ nhận hàng không được để trống!");
+        }
+
         LocalDateTime now = LocalDateTime.now();
         Order order = new Order();
         order.setUser(user);
         order.setOrderCode("ORD-" + System.currentTimeMillis());
-        order.setCustomerName(request.getCustomerName() != null ? request.getCustomerName() : user.getFullName());
-        order.setPhone(request.getPhone() != null ? request.getPhone() : user.getPhone());
-        order.setShippingAddress(request.getShippingAddress());
+        order.setCustomerName(request.getCustomerName() != null && !request.getCustomerName().isBlank()
+                ? request.getCustomerName().trim() : user.getFullName());
+        order.setPhone(request.getPhone() != null && !request.getPhone().isBlank()
+                ? request.getPhone().trim() : user.getPhone());
+        order.setShippingAddress(shippingAddress);
         order.setNote(request.getNote());
         order.setPaymentMethod(request.getPaymentMethod() != null ? request.getPaymentMethod() : PaymentMethod.COD);
         order.setStatus(OrderStatus.PENDING);
@@ -332,5 +332,13 @@ public class OrderService {
         }
         return orderRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng ID: " + id));
+    }
+
+    private int statusRank(OrderStatus status) {
+        if (status == OrderStatus.PENDING) return 0;
+        if (status == OrderStatus.CONFIRMED) return 1;
+        if (status == OrderStatus.SHIPPING) return 2;
+        if (status == OrderStatus.DELIVERED) return 3;
+        return -1;
     }
 }

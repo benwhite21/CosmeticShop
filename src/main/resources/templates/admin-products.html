@@ -71,6 +71,26 @@
         </button>
     </div>
 
+    <!-- Thanh tìm kiếm & lọc sản phẩm -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-6">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                    <input type="search" class="form-control" id="productSearchInput" placeholder="Tìm theo tên sản phẩm, thương hiệu..." oninput="renderProducts()">
+                </div>
+            </div>
+            <div class="col-md-4">
+                <select class="form-select form-select-sm" id="productCategoryFilter" onchange="renderProducts()" aria-label="Lọc theo danh mục">
+                    <option value="">Tất cả danh mục</option>
+                </select>
+            </div>
+            <div class="col-md-2 text-end">
+                <small class="text-muted" id="productCountLabel"></small>
+            </div>
+        </div>
+    </div>
+
     <!-- Danh sách sản phẩm -->
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="table-responsive">
@@ -104,16 +124,30 @@
             <div class="modal-body">
                 <input type="hidden" id="prodId">
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Tên sản phẩm (*)</label>
+                    <label class="form-label small fw-semibold" for="prodName">Tên sản phẩm (*)</label>
                     <input type="text" class="form-control" id="prodName" required>
                 </div>
                 <div class="row g-2 mb-3">
                     <div class="col-6">
-                        <label class="form-label small fw-semibold">Giá bán (đ) (*)</label>
+                        <label class="form-label small fw-semibold" for="prodCategory">Danh mục</label>
+                        <select class="form-select" id="prodCategory">
+                            <option value="">-- Chọn danh mục --</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold" for="prodBrand">Thương hiệu</label>
+                        <select class="form-select" id="prodBrand">
+                            <option value="">-- Chọn thương hiệu --</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold" for="prodPrice">Giá bán (đ) (*)</label>
                         <input type="number" class="form-control" id="prodPrice" min="1" required>
                     </div>
                     <div class="col-6">
-                        <label class="form-label small fw-semibold">Tồn kho (*)</label>
+                        <label class="form-label small fw-semibold" for="prodStock">Tồn kho (*)</label>
                         <input type="number" class="form-control" id="prodStock" min="0" required>
                     </div>
                 </div>
@@ -146,12 +180,12 @@
 
                     <!-- Khung Preview ảnh -->
                     <div class="text-center p-2 border rounded-3 bg-light mt-2" id="imagePreviewContainer" style="display: none;">
-                        <img id="imagePreview" src="" alt="Xem trước ảnh" style="max-height: 120px; max-width: 100%; border-radius: 6px; object-fit: contain;">
+                        <img id="imagePreview" alt="Xem trước ảnh" style="max-height: 120px; max-width: 100%; border-radius: 6px; object-fit: contain;">
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Mô tả</label>
+                    <label class="form-label small fw-semibold" for="prodDesc">Mô tả</label>
                     <textarea class="form-control" id="prodDesc" rows="2"></textarea>
                 </div>
             </div>
@@ -163,6 +197,8 @@
     </div>
 </div>
 
+<div id="adminToastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     const token = localStorage.getItem('token');
@@ -171,8 +207,19 @@
     let existingImageUrl = '';
     const productModal = new bootstrap.Modal(document.getElementById('productModal'));
 
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('adminToastContainer');
+        const bgMap = { success: 'text-bg-success', danger: 'text-bg-danger', warning: 'text-bg-warning', info: 'text-bg-dark' };
+        const toastEl = document.createElement('div');
+        toastEl.className = `toast align-items-center border-0 shadow ${bgMap[type] || 'text-bg-dark'}`;
+        toastEl.setAttribute('role', 'alert');
+        toastEl.innerHTML = `<div class="d-flex"><div class="toast-body small">${message}</div><button type="button" class="btn-close ${type === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+        container.appendChild(toastEl);
+        new bootstrap.Toast(toastEl, { delay: 3200 }).show();
+        toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+    }
+
     if (!token) {
-        alert('Vui lòng đăng nhập với tài khoản Admin!');
         window.location.href = '/login';
     }
 
@@ -217,6 +264,36 @@
         }
     }
 
+    async function loadCategoriesAndBrands() {
+        try {
+            const [catRes, brandRes] = await Promise.all([
+                fetch('/api/categories'),
+                fetch('/api/brands')
+            ]);
+            if (catRes.ok) {
+                const cats = await catRes.json();
+                const catSelect = document.getElementById('prodCategory');
+                const catFilter = document.getElementById('productCategoryFilter');
+                catSelect.innerHTML = '<option value="">-- Chọn danh mục --</option>';
+                catFilter.innerHTML = '<option value="">Tất cả danh mục</option>';
+                cats.forEach(c => {
+                    catSelect.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+                    catFilter.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+                });
+            }
+            if (brandRes.ok) {
+                const brands = await brandRes.json();
+                const brandSelect = document.getElementById('prodBrand');
+                brandSelect.innerHTML = '<option value="">-- Chọn thương hiệu --</option>';
+                brands.forEach(b => {
+                    brandSelect.innerHTML += `<option value="${b.id}">${b.name}</option>`;
+                });
+            }
+        } catch (e) {
+            console.error('Lỗi tải danh mục/thương hiệu:', e);
+        }
+    }
+
     async function loadProducts() {
         try {
             const res = await fetch('/api/products');
@@ -234,7 +311,26 @@
         const tbody = document.getElementById('productTbody');
         tbody.innerHTML = '';
 
-        productList.forEach(p => {
+        const q = (document.getElementById('productSearchInput')?.value || '').trim().toLowerCase();
+        const catId = document.getElementById('productCategoryFilter')?.value || '';
+
+        const filtered = productList.filter(p => {
+            const matchText = !q ||
+                (p.name && p.name.toLowerCase().includes(q)) ||
+                (p.brand && p.brand.name && p.brand.name.toLowerCase().includes(q));
+            const matchCat = !catId || (p.category && String(p.category.id) === String(catId));
+            return matchText && matchCat;
+        });
+
+        const countLabel = document.getElementById('productCountLabel');
+        if (countLabel) countLabel.innerText = `Hiển thị ${filtered.length}/${productList.length} SP`;
+
+        if (filtered.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted small">Không tìm thấy sản phẩm phù hợp!</td></tr>';
+            return;
+        }
+
+        filtered.forEach(p => {
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td class="ps-4">
@@ -267,13 +363,15 @@
         document.getElementById('modalTitle').innerText = 'Thêm sản phẩm';
         document.getElementById('prodId').value = '';
         document.getElementById('prodName').value = '';
+        document.getElementById('prodCategory').value = '';
+        document.getElementById('prodBrand').value = '';
         document.getElementById('prodPrice').value = '';
         document.getElementById('prodStock').value = '10';
         document.getElementById('prodDesc').value = '';
         document.getElementById('fileUploadInput').value = '';
         document.getElementById('urlInput').value = '';
         document.getElementById('imagePreviewContainer').style.display = 'none';
-        document.getElementById('imagePreview').src = '';
+        document.getElementById('imagePreview').removeAttribute('src');
         existingImageUrl = '';
         switchImageTab('file');
         productModal.show();
@@ -285,6 +383,8 @@
         document.getElementById('modalTitle').innerText = 'Sửa thông tin sản phẩm';
         document.getElementById('prodId').value = p.id;
         document.getElementById('prodName').value = p.name;
+        document.getElementById('prodCategory').value = p.category ? p.category.id : '';
+        document.getElementById('prodBrand').value = p.brand ? p.brand.id : '';
         document.getElementById('prodPrice').value = p.price;
         document.getElementById('prodStock').value = p.stock;
         document.getElementById('prodDesc').value = p.description || '';
@@ -298,7 +398,7 @@
             switchImageTab('url');
         } else {
             document.getElementById('imagePreviewContainer').style.display = 'none';
-            document.getElementById('imagePreview').src = '';
+            document.getElementById('imagePreview').removeAttribute('src');
             switchImageTab('file');
         }
         productModal.show();
@@ -356,19 +456,19 @@
         };
 
         if (!payload.name || isNaN(payload.price) || isNaN(payload.stock)) {
-            alert('Vui lòng nhập đầy đủ thông tin tên, giá và số lượng tồn!');
+            showToast('Vui lòng nhập đầy đủ thông tin tên, giá và số lượng tồn!', 'warning');
             btnSave.disabled = false;
             btnSave.innerText = 'Lưu thông tin';
             return;
         }
         if (payload.price <= 0) {
-            alert('Giá bán sản phẩm phải lớn hơn 0 đ!');
+            showToast('Giá bán sản phẩm phải lớn hơn 0 đ!', 'warning');
             btnSave.disabled = false;
             btnSave.innerText = 'Lưu thông tin';
             return;
         }
         if (payload.stock < 0) {
-            alert('Số lượng tồn kho không được âm!');
+            showToast('Số lượng tồn kho không được âm!', 'warning');
             btnSave.disabled = false;
             btnSave.innerText = 'Lưu thông tin';
             return;
@@ -379,7 +479,7 @@
             item.name && item.name.trim().toLowerCase() === payload.name.toLowerCase()
         );
         if (isDuplicateName) {
-            alert('Tên sản phẩm đã tồn tại, không thể tạo trùng!');
+            showToast('Tên sản phẩm đã tồn tại, không thể tạo trùng!', 'warning');
             btnSave.disabled = false;
             btnSave.innerText = 'Lưu thông tin';
             return;
@@ -387,7 +487,14 @@
 
         btnSave.innerText = 'Đang lưu...';
 
-        const url = id ? `/api/admin/products/${id}` : '/api/admin/products';
+        const categoryId = document.getElementById('prodCategory').value;
+        const brandId = document.getElementById('prodBrand').value;
+        const params = new URLSearchParams();
+        if (categoryId) params.set('categoryId', categoryId);
+        if (brandId) params.set('brandId', brandId);
+        const qs = params.toString() ? `?${params.toString()}` : '';
+
+        const url = (id ? `/api/admin/products/${id}` : '/api/admin/products') + qs;
         const method = id ? 'PUT' : 'POST';
 
         try {
@@ -402,13 +509,14 @@
 
             if (res.ok) {
                 productModal.hide();
+                showToast(id ? 'Cập nhật sản phẩm thành công!' : 'Thêm sản phẩm mới thành công!', 'success');
                 loadProducts();
             } else {
                 const errText = await res.text();
-                alert(errText || 'Lưu sản phẩm thất bại! Kiểm tra quyền Admin.');
+                showToast(errText || 'Lưu sản phẩm thất bại! Kiểm tra quyền Admin.', 'danger');
             }
         } catch (e) {
-            alert('Lỗi kết nối máy chủ!');
+            showToast('Lỗi kết nối máy chủ!', 'danger');
         } finally {
             btnSave.disabled = false;
             btnSave.innerText = 'Lưu thông tin';
@@ -423,12 +531,13 @@
                 headers: { 'Authorization': 'Bearer ' + token }
             });
             if (res.ok) {
+                showToast('Đã xóa sản phẩm thành công!', 'success');
                 loadProducts();
             } else {
-                alert('Không thể xóa sản phẩm đã có trong đơn hàng!');
+                showToast('Không thể xóa sản phẩm đã có trong đơn hàng!', 'danger');
             }
         } catch (e) {
-            alert('Lỗi kết nối máy chủ!');
+            showToast('Lỗi kết nối máy chủ!', 'danger');
         }
     }
 
@@ -437,7 +546,10 @@
         window.location.href = '/login';
     }
 
-    window.onload = loadProducts;
+    document.addEventListener('DOMContentLoaded', () => {
+        loadCategoriesAndBrands();
+        loadProducts();
+    });
 </script>
 </body>
 </html>

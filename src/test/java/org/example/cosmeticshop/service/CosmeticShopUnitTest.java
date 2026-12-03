@@ -3,6 +3,7 @@ package org.example.cosmeticshop.service;
 import org.example.cosmeticshop.dto.LoginRequest;
 import org.example.cosmeticshop.dto.OrderRequest;
 import org.example.cosmeticshop.dto.RegisterRequest;
+import org.example.cosmeticshop.dto.ReviewRequest;
 import org.example.cosmeticshop.entity.*;
 import org.example.cosmeticshop.repository.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,9 +16,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,11 +36,14 @@ class CosmeticShopUnitTest {
     @Mock private CartRepository cartRepository;
     @Mock private OrderRepository orderRepository;
     @Mock private CouponRepository couponRepository;
+    @Mock private ReviewRepository reviewRepository;
 
     @InjectMocks private UserService userService;
     @InjectMocks private ProductService productService;
     @InjectMocks private CartService cartService;
     @InjectMocks private OrderService orderService;
+    @InjectMocks private CouponService couponService;
+    @InjectMocks private ReviewService reviewService;
 
     @BeforeEach
     void wireDependencies() {
@@ -356,5 +362,220 @@ class CosmeticShopUnitTest {
         when(orderRepository.findById(3L)).thenReturn(Optional.of(bankingConfirmedOrder));
         assertThrows(IllegalStateException.class,
                 () -> orderService.updateOrderStatus(3L, OrderStatus.CANCELLED));
+    }
+
+    @Test @DisplayName("UTCID27 - Chặn chuyển ngược trạng thái & tự điền mốc thời gian trung gian khi nhảy bước")
+    void testUpdateOrderStatus_BackwardBlockedAndBackfillTimestamps() {
+        Order shippingOrder = new Order();
+        shippingOrder.setId(4L);
+        shippingOrder.setStatus(OrderStatus.SHIPPING);
+        when(orderRepository.findById(4L)).thenReturn(Optional.of(shippingOrder));
+
+        assertThrows(IllegalStateException.class,
+                () -> orderService.updateOrderStatus(4L, OrderStatus.CONFIRMED));
+
+        Order pendingOrder = new Order();
+        pendingOrder.setId(5L);
+        pendingOrder.setStatus(OrderStatus.PENDING);
+        when(orderRepository.findById(5L)).thenReturn(Optional.of(pendingOrder));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order delivered = orderService.updateOrderStatus(5L, OrderStatus.DELIVERED);
+        assertEquals(OrderStatus.DELIVERED, delivered.getStatus());
+        assertNotNull(delivered.getConfirmedAt());
+        assertNotNull(delivered.getShippingAt());
+        assertNotNull(delivered.getDeliveredAt());
+    }
+
+    @Test @DisplayName("UTCID28 - Đặt hàng thiếu địa chỉ giao hàng báo lỗi")
+    void testPlaceOrder_BlankAddress() {
+        User user = new User();
+        user.setId(1L);
+        user.setFullName("Khánh");
+
+        Product p = new Product();
+        p.setId(1L);
+        p.setName("Son");
+        p.setPrice(BigDecimal.valueOf(200000));
+        p.setStock(5);
+
+        CartItem ci = new CartItem();
+        ci.setProduct(p);
+        ci.setQuantity(1);
+
+        Cart cart = new Cart();
+        cart.setItems(new ArrayList<>(List.of(ci)));
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(cart));
+
+        OrderRequest req = new OrderRequest("Khánh", "0912345678", "   ", null);
+        assertThrows(IllegalArgumentException.class, () -> orderService.placeOrder(1L, req));
+    }
+
+    @Test @DisplayName("UTCID29 - Hủy đơn có voucher hoàn trả cả tồn kho lẫn lượt dùng voucher")
+    void testCancelOrder_RestoresStockAndCouponQuantity() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setStock(5);
+
+        OrderItem oi = new OrderItem();
+        oi.setProduct(p);
+        oi.setQuantity(2);
+
+        Coupon coupon = new Coupon();
+        coupon.setId(1L);
+        coupon.setCode("SALE50K");
+        coupon.setQuantity(9);
+
+        Order order = new Order();
+        order.setId(10L);
+        order.setStatus(OrderStatus.PENDING);
+        order.setItems(List.of(oi));
+        order.setCoupon(coupon);
+
+        when(orderRepository.findById(10L)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order cancelled = orderService.updateOrderStatus(10L, OrderStatus.CANCELLED);
+        assertEquals(OrderStatus.CANCELLED, cancelled.getStatus());
+        assertEquals(7, p.getStock());
+        assertEquals(10, coupon.getQuantity());
+        assertNotNull(cancelled.getCancelledAt());
+    }
+
+    // ==================== 6. CouponService (3 TCs) ====================
+    @Test @DisplayName("UTCID30 - Từ chối voucher hết hạn, chưa đến giờ, hết lượt hoặc chưa đạt đơn tối thiểu")
+    void testApplyCoupon_InvalidConditions() {
+        Coupon expired = new Coupon();
+        expired.setCode("EXPIRED");
+        expired.setActive(true);
+        expired.setEndDate(LocalDateTime.now().minusDays(1));
+        when(couponRepository.findByCodeIgnoreCase("EXPIRED")).thenReturn(Optional.of(expired));
+        assertThrows(IllegalArgumentException.class,
+                () -> couponService.applyCoupon("EXPIRED", BigDecimal.valueOf(500000)));
+
+        Coupon future = new Coupon();
+        future.setCode("FUTURE");
+        future.setActive(true);
+        future.setStartDate(LocalDateTime.now().plusDays(2));
+        when(couponRepository.findByCodeIgnoreCase("FUTURE")).thenReturn(Optional.of(future));
+        assertThrows(IllegalArgumentException.class,
+                () -> couponService.applyCoupon("FUTURE", BigDecimal.valueOf(500000)));
+
+        Coupon outOfUses = new Coupon();
+        outOfUses.setCode("EMPTY");
+        outOfUses.setActive(true);
+        outOfUses.setQuantity(0);
+        when(couponRepository.findByCodeIgnoreCase("EMPTY")).thenReturn(Optional.of(outOfUses));
+        assertThrows(IllegalArgumentException.class,
+                () -> couponService.applyCoupon("EMPTY", BigDecimal.valueOf(500000)));
+
+        Coupon minOrder = new Coupon();
+        minOrder.setCode("MIN300K");
+        minOrder.setActive(true);
+        minOrder.setMinOrderAmount(BigDecimal.valueOf(300000));
+        when(couponRepository.findByCodeIgnoreCase("MIN300K")).thenReturn(Optional.of(minOrder));
+        assertThrows(IllegalArgumentException.class,
+                () -> couponService.applyCoupon("MIN300K", BigDecimal.valueOf(200000)));
+    }
+
+    @Test @DisplayName("UTCID31 - Tính đúng giảm giá PERCENT (giới hạn maxDiscount) và FIXED_AMOUNT")
+    void testApplyCoupon_PercentAndFixedCalculation() {
+        Coupon pct = new Coupon();
+        pct.setId(1L);
+        pct.setCode("PCT20");
+        pct.setDiscountType(DiscountType.PERCENT);
+        pct.setDiscountValue(BigDecimal.valueOf(20));
+        pct.setMaxDiscountAmount(BigDecimal.valueOf(50000));
+        pct.setActive(true);
+        when(couponRepository.findByCodeIgnoreCase("PCT20")).thenReturn(Optional.of(pct));
+
+        Map<String, Object> pctRes = couponService.applyCoupon("PCT20", BigDecimal.valueOf(400000));
+        assertEquals(BigDecimal.valueOf(50000), pctRes.get("discountAmount"));
+        assertEquals(BigDecimal.valueOf(350000), pctRes.get("finalAmount"));
+
+        Coupon fixed = new Coupon();
+        fixed.setId(2L);
+        fixed.setCode("FIX100K");
+        fixed.setDiscountType(DiscountType.FIXED_AMOUNT);
+        fixed.setDiscountValue(BigDecimal.valueOf(100000));
+        fixed.setActive(true);
+        when(couponRepository.findByCodeIgnoreCase("FIX100K")).thenReturn(Optional.of(fixed));
+
+        Map<String, Object> fixedRes = couponService.applyCoupon("FIX100K", BigDecimal.valueOf(80000));
+        assertEquals(BigDecimal.valueOf(80000), fixedRes.get("discountAmount"));
+        assertEquals(BigDecimal.ZERO, fixedRes.get("finalAmount"));
+    }
+
+    @Test @DisplayName("UTCID32 - Tạo voucher trùng mã hoặc phần trăm > 100% bị từ chối")
+    void testCreateCoupon_Validation() {
+        Coupon existing = new Coupon();
+        existing.setId(1L);
+        existing.setCode("SALE50K");
+        when(couponRepository.findByCodeIgnoreCase("sale50k")).thenReturn(Optional.of(existing));
+
+        Coupon dup = new Coupon();
+        dup.setCode("sale50k");
+        dup.setDiscountType(DiscountType.FIXED_AMOUNT);
+        dup.setDiscountValue(BigDecimal.valueOf(50000));
+        assertThrows(IllegalArgumentException.class, () -> couponService.createCoupon(dup));
+
+        Coupon over100 = new Coupon();
+        over100.setCode("OVER100");
+        over100.setDiscountType(DiscountType.PERCENT);
+        over100.setDiscountValue(BigDecimal.valueOf(120));
+        when(couponRepository.findByCodeIgnoreCase("OVER100")).thenReturn(Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> couponService.createCoupon(over100));
+    }
+
+    // ==================== 7. ReviewService & Stock Message (2 TCs) ====================
+    @Test @DisplayName("UTCID33 - Kiểm tra điều kiện sao (1..5) và đã nhận hàng (DELIVERED) khi đánh giá")
+    void testReviewService_ValidationAndEligibility() {
+        assertThrows(IllegalArgumentException.class,
+                () -> reviewService.addReview(1L, 1L, new ReviewRequest(6, "Quá sao")));
+
+        User u = new User();
+        u.setId(1L);
+        Product p = new Product();
+        p.setId(2L);
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(u));
+        when(productRepository.findById(2L)).thenReturn(Optional.of(p));
+        when(orderRepository.existsPurchasedProductWithStatus(1L, 2L, OrderStatus.DELIVERED)).thenReturn(false);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> reviewService.addReview(1L, 2L, new ReviewRequest(5, "Chưa mua")));
+
+        when(orderRepository.existsPurchasedProductWithStatus(1L, 2L, OrderStatus.DELIVERED)).thenReturn(true);
+        when(reviewRepository.save(any(Review.class))).thenAnswer(inv -> inv.getArgument(0));
+        Review saved = reviewService.addReview(1L, 2L, new ReviewRequest(5, "Rất hài lòng"));
+        assertEquals(5, saved.getRating());
+    }
+
+    @Test @DisplayName("UTCID34 - Thông báo tồn kho còn lại chính xác khi hết hàng hoặc cập nhật vượt kho")
+    void testCartStockMessages() {
+        Product outOfStock = new Product();
+        outOfStock.setId(9L);
+        outOfStock.setName("Kem chống nắng hết hàng");
+        outOfStock.setStock(0);
+        when(productRepository.findById(9L)).thenReturn(Optional.of(outOfStock));
+
+        IllegalArgumentException zeroEx = assertThrows(IllegalArgumentException.class,
+                () -> cartService.addToCart(1L, 9L, 1));
+        assertTrue(zeroEx.getMessage().contains("0"));
+
+        Product lowStock = new Product();
+        lowStock.setId(10L);
+        lowStock.setName("Serum B5");
+        lowStock.setStock(4);
+        Cart cart = new Cart();
+        cart.setItems(new ArrayList<>());
+        when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(cart));
+        when(productRepository.findById(10L)).thenReturn(Optional.of(lowStock));
+
+        IllegalArgumentException updateEx = assertThrows(IllegalArgumentException.class,
+                () -> cartService.updateQuantity(1L, 10L, 7));
+        assertTrue(updateEx.getMessage().contains("4"));
     }
 }

@@ -19,16 +19,7 @@
 <body class="bg-light">
 
 <!-- Navbar -->
-<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top">
-    <div class="container">
-        <a class="navbar-brand" th:href="@{/}">
-            <i class="fa-solid fa-spa me-2"></i>CosmeticShop
-        </a>
-        <a th:href="@{/}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-            <i class="fa-solid fa-arrow-left me-1"></i> Tiếp tục mua sắm
-        </a>
-    </div>
-</nav>
+<div th:replace="~{fragments/navbar :: customerNavbar}"></div>
 
 <div class="container my-5">
     <h4 class="fw-bold mb-4"><i class="fa-solid fa-bag-shopping text-danger me-2"></i>Giỏ hàng của bạn</h4>
@@ -68,11 +59,19 @@
                 <h5 class="fw-bold mb-3">Thông tin giao hàng</h5>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Địa chỉ nhận hàng (*)</label>
+                    <label class="form-label small fw-semibold" for="orderCustomerName">Họ tên người nhận (*)</label>
+                    <input type="text" class="form-control" id="orderCustomerName" placeholder="Nhập họ tên người nhận..." required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="orderPhone">Số điện thoại (*)</label>
+                    <input type="tel" class="form-control" id="orderPhone" placeholder="Ví dụ: 0987654321" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="orderAddress">Địa chỉ nhận hàng (*)</label>
                     <textarea class="form-control" id="orderAddress" rows="2" placeholder="Số nhà, đường, phường/xã, quận/huyện..." required></textarea>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Ghi chú đơn hàng</label>
+                    <label class="form-label small fw-semibold" for="orderNote">Ghi chú đơn hàng</label>
                     <input type="text" class="form-control" id="orderNote" placeholder="Ví dụ: Giao giờ hành chính">
                 </div>
 
@@ -148,7 +147,6 @@
     const userId = user ? (user.id || user.userId) : null;
 
     if (!token || !userId) {
-        alert('Vui lòng đăng nhập để xem giỏ hàng!');
         window.location.href = '/login';
     }
 
@@ -323,7 +321,7 @@
         if (stock != null && qty > stock) {
             const msg = `Số lượng bạn chọn (${qty}) vượt quá tồn kho! Trong kho chỉ còn ${stock} sản phẩm.`;
             showStockAlert(msg);
-            alert(msg);
+            showToast(msg, 'warning');
             await loadCart();
             return;
         }
@@ -336,14 +334,15 @@
                 hideStockAlert();
                 currentCart = await res.json();
                 renderCart();
+                if (window.refreshGlobalCartBadge) window.refreshGlobalCartBadge();
             } else {
                 const errMsg = await res.text();
                 showStockAlert(errMsg || `Trong kho chỉ còn ${stock} sản phẩm.`);
-                alert(errMsg || `Trong kho chỉ còn ${stock} sản phẩm.`);
+                showToast(errMsg || `Trong kho chỉ còn ${stock} sản phẩm.`, 'warning');
                 await loadCart();
             }
         } catch (e) {
-            alert('Lỗi kết nối máy chủ!');
+            showToast('Lỗi kết nối máy chủ!', 'danger');
         }
     }
 
@@ -354,7 +353,9 @@
             headers: { 'Authorization': 'Bearer ' + token }
         });
         hideStockAlert();
-        loadCart();
+        await loadCart();
+        if (window.refreshGlobalCartBadge) window.refreshGlobalCartBadge();
+        showToast('Đã xóa sản phẩm khỏi giỏ hàng.', 'info');
     }
 
     function clearCoupon(silent = false) {
@@ -407,19 +408,33 @@
     }
 
     async function checkout() {
+        const customerName = document.getElementById('orderCustomerName').value.trim();
+        const phone = document.getElementById('orderPhone').value.trim();
         const address = document.getElementById('orderAddress').value.trim();
         const note = document.getElementById('orderNote').value.trim();
         const couponCode = document.getElementById('couponCode').value.trim();
         const paymentMethod = document.querySelector('input[name="paymentMethod"]:checked').value;
 
+        if (!customerName) {
+            showToast('Vui lòng nhập họ tên người nhận!', 'warning');
+            document.getElementById('orderCustomerName').focus();
+            return;
+        }
+        if (!phone) {
+            showToast('Vui lòng nhập số điện thoại nhận hàng!', 'warning');
+            document.getElementById('orderPhone').focus();
+            return;
+        }
         if (!address) {
-            alert('Vui lòng nhập địa chỉ nhận hàng!');
+            showToast('Vui lòng nhập địa chỉ nhận hàng!', 'warning');
             document.getElementById('orderAddress').focus();
             return;
         }
 
         // Payload khớp với class OrderRequest của backend
         const payload = {
+            customerName: customerName,
+            phone: phone,
             shippingAddress: address,
             note: note || null,
             couponCode: couponCode || null,
@@ -456,21 +471,36 @@
                 window.location.href = '/payment/success?orderId=' + order.id;
             } else {
                 const err = await res.text();
-                alert('Lỗi: ' + (err || 'Đặt hàng không thành công!'));
+                showToast(err || 'Đặt hàng không thành công!', 'danger');
                 btn.disabled = false;
                 btn.innerText = 'Đặt hàng ngay';
             }
         } catch (e) {
-            alert('Lỗi máy chủ khi đặt hàng!');
+            showToast('Lỗi máy chủ khi đặt hàng!', 'danger');
             btn.disabled = false;
             btn.innerText = 'Đặt hàng ngay';
         }
     }
 
-    window.onload = function() {
+    document.addEventListener('DOMContentLoaded', function() {
+        if (user) {
+            const nameEl = document.getElementById('orderCustomerName');
+            const phoneEl = document.getElementById('orderPhone');
+            if (nameEl && user.fullName) nameEl.value = user.fullName;
+            if (phoneEl && user.phone) phoneEl.value = user.phone;
+        }
         loadCart();
         loadAvailableVouchers();
-    };
+        const couponInput = document.getElementById('couponCode');
+        if (couponInput) {
+            couponInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyCoupon();
+                }
+            });
+        }
+    });
 </script>
 </body>
 </html>

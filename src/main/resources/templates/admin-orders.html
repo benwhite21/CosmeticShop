@@ -109,16 +109,24 @@
         </button>
     </div>
 
-    <!-- Bộ lọc trạng thái -->
+    <!-- Bộ lọc trạng thái & Tìm kiếm -->
     <div class="card border-0 shadow-sm rounded-4 p-3 mb-4">
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-            <span class="small fw-bold text-muted me-2"><i class="fa-solid fa-filter me-1"></i>Bộ lọc:</span>
-            <button class="btn btn-sm btn-dark rounded-pill filter-btn active" onclick="filterStatus('ALL')">Tất cả</button>
-            <button class="btn btn-sm btn-outline-warning rounded-pill filter-btn" onclick="filterStatus('PENDING')">Chờ xác nhận</button>
-            <button class="btn btn-sm btn-outline-info rounded-pill filter-btn" onclick="filterStatus('CONFIRMED')">Đã xác nhận</button>
-            <button class="btn btn-sm btn-outline-primary rounded-pill filter-btn" onclick="filterStatus('SHIPPING')">Đang giao</button>
-            <button class="btn btn-sm btn-outline-success rounded-pill filter-btn" onclick="filterStatus('DELIVERED')">Thành công</button>
-            <button class="btn btn-sm btn-outline-danger rounded-pill filter-btn" onclick="filterStatus('CANCELLED')">Đã hủy</button>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="small fw-bold text-muted me-2"><i class="fa-solid fa-filter me-1"></i>Bộ lọc:</span>
+                <button class="btn btn-sm btn-dark rounded-pill filter-btn active" onclick="filterStatus('ALL', this)">Tất cả</button>
+                <button class="btn btn-sm btn-outline-warning rounded-pill filter-btn" onclick="filterStatus('PENDING', this)">Chờ xác nhận</button>
+                <button class="btn btn-sm btn-outline-info rounded-pill filter-btn" onclick="filterStatus('CONFIRMED', this)">Đã xác nhận</button>
+                <button class="btn btn-sm btn-outline-primary rounded-pill filter-btn" onclick="filterStatus('SHIPPING', this)">Đang giao</button>
+                <button class="btn btn-sm btn-outline-success rounded-pill filter-btn" onclick="filterStatus('DELIVERED', this)">Thành công</button>
+                <button class="btn btn-sm btn-outline-danger rounded-pill filter-btn" onclick="filterStatus('CANCELLED', this)">Đã hủy</button>
+            </div>
+            <div style="min-width: 240px;">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                    <input type="search" class="form-control" id="orderSearchInput" placeholder="Tìm mã đơn, tên khách, SĐT..." oninput="renderTable()">
+                </div>
+            </div>
         </div>
     </div>
 
@@ -167,12 +175,26 @@
     </div>
 </div>
 
+<div id="adminToastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     const token = localStorage.getItem('token');
     let allOrdersData = [];
     let currentFilter = 'ALL';
     const detailModal = new bootstrap.Modal(document.getElementById('orderDetailModal'));
+
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('adminToastContainer');
+        const bgMap = { success: 'text-bg-success', danger: 'text-bg-danger', warning: 'text-bg-warning', info: 'text-bg-dark' };
+        const toastEl = document.createElement('div');
+        toastEl.className = `toast align-items-center border-0 shadow ${bgMap[type] || 'text-bg-dark'}`;
+        toastEl.setAttribute('role', 'alert');
+        toastEl.innerHTML = `<div class="d-flex"><div class="toast-body small">${message}</div><button type="button" class="btn-close ${type === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+        container.appendChild(toastEl);
+        new bootstrap.Toast(toastEl, { delay: 3200 }).show();
+        toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+    }
 
     const STATUS_UI = {
         'PENDING': { text: 'Chờ xác nhận', class: 'bg-warning-subtle text-warning-emphasis' },
@@ -209,9 +231,16 @@
         const emptyAlert = document.getElementById('noOrders');
         tbody.innerHTML = '';
 
-        const filtered = currentFilter === 'ALL'
-            ? allOrdersData
-            : allOrdersData.filter(o => o.status === currentFilter);
+        const q = (document.getElementById('orderSearchInput')?.value || '').trim().toLowerCase().replace(/^#/, '');
+        const filtered = allOrdersData.filter(o => {
+            const matchStatus = currentFilter === 'ALL' || o.status === currentFilter;
+            const matchQuery = !q ||
+                String(o.id).includes(q) ||
+                (o.orderCode && o.orderCode.toLowerCase().includes(q)) ||
+                (o.customerName && o.customerName.toLowerCase().includes(q)) ||
+                (o.phone && o.phone.toLowerCase().includes(q));
+            return matchStatus && matchQuery;
+        });
 
         if (filtered.length === 0) {
             emptyAlert.classList.remove('d-none');
@@ -260,10 +289,10 @@
                             <i class="fa-regular fa-eye"></i>
                         </button>
                         <select class="form-select form-select-sm w-auto" ${isLocked ? 'disabled title="Đơn hàng đã hoàn tất hoặc đã hủy"' : ''} onchange="changeOrderStatus(${order.id}, this.value)">
-                            <option value="PENDING" ${order.status === 'PENDING' ? 'selected' : ''}>Chờ duyệt</option>
-                            <option value="CONFIRMED" ${order.status === 'CONFIRMED' ? 'selected' : ''}>Xác nhận</option>
-                            <option value="SHIPPING" ${order.status === 'SHIPPING' ? 'selected' : ''}>Đang giao</option>
-                            <option value="DELIVERED" ${order.status === 'DELIVERED' ? 'selected' : ''}>Giao thành công</option>
+                            <option value="PENDING" ${order.status === 'PENDING' ? 'selected' : ''} ${order.status !== 'PENDING' ? 'disabled' : ''}>Chờ duyệt</option>
+                            <option value="CONFIRMED" ${order.status === 'CONFIRMED' ? 'selected' : ''} ${order.status === 'SHIPPING' || isLocked ? 'disabled' : ''}>Xác nhận</option>
+                            <option value="SHIPPING" ${order.status === 'SHIPPING' ? 'selected' : ''} ${isLocked ? 'disabled' : ''}>Đang giao</option>
+                            <option value="DELIVERED" ${order.status === 'DELIVERED' ? 'selected' : ''} ${order.status === 'CANCELLED' ? 'disabled' : ''}>Giao thành công</option>
                             <option value="CANCELLED" ${order.status === 'CANCELLED' ? 'selected' : ''} ${!canCancel && order.status !== 'CANCELLED' ? `disabled title="${cancelReason}"` : ''}>
                                 ${!canCancel && order.status !== 'CANCELLED' ? 'Hủy đơn (Không khả dụng)' : 'Hủy đơn'}
                             </option>
@@ -321,6 +350,18 @@
         const statusConfig = STATUS_UI[order.status] || { text: order.status, class: 'bg-light text-dark' };
         const couponCode = order.coupon ? order.coupon.code : (order.couponCode || '');
 
+        const statusRank = { 'PENDING': 0, 'CONFIRMED': 1, 'SHIPPING': 2, 'DELIVERED': 3, 'CANCELLED': -1 };
+        const currentRank = statusRank[order.status] ?? 0;
+        const confirmedLabel = order.confirmedAt
+            ? formatDateTime(order.confirmedAt)
+            : (currentRank >= 1 ? 'Đã xác nhận (đơn cũ)' : 'Chưa xác nhận');
+        const shippingLabel = order.shippingAt
+            ? formatDateTime(order.shippingAt)
+            : (currentRank >= 2 ? 'Đã giao vận chuyển (đơn cũ)' : 'Chưa giao');
+        const deliveredLabel = order.deliveredAt
+            ? formatDateTime(order.deliveredAt)
+            : (currentRank >= 3 ? 'Đã giao thành công (đơn cũ)' : 'Chưa hoàn thành');
+
         document.getElementById('detailModalBody').innerHTML = `
             <div class="row g-3 mb-3">
                 <div class="col-md-6">
@@ -346,15 +387,15 @@
                     </div>
                     <div class="col-sm-6">
                         <span class="text-muted">Xác nhận:</span>
-                        <strong class="ms-1 ${order.confirmedAt ? 'text-info-emphasis' : 'text-muted fw-normal'}">${order.confirmedAt ? formatDateTime(order.confirmedAt) : 'Chưa xác nhận'}</strong>
+                        <strong class="ms-1 ${order.confirmedAt || currentRank >= 1 ? 'text-info-emphasis' : 'text-muted fw-normal'}">${confirmedLabel}</strong>
                     </div>
                     <div class="col-sm-6">
                         <span class="text-muted">Bắt đầu giao:</span>
-                        <strong class="ms-1 ${order.shippingAt ? 'text-primary-emphasis' : 'text-muted fw-normal'}">${order.shippingAt ? formatDateTime(order.shippingAt) : 'Chưa giao'}</strong>
+                        <strong class="ms-1 ${order.shippingAt || currentRank >= 2 ? 'text-primary-emphasis' : 'text-muted fw-normal'}">${shippingLabel}</strong>
                     </div>
                     <div class="col-sm-6">
                         <span class="text-muted">Giao thành công:</span>
-                        <strong class="ms-1 ${order.deliveredAt ? 'text-success-emphasis' : 'text-muted fw-normal'}">${order.deliveredAt ? formatDateTime(order.deliveredAt) : 'Chưa hoàn thành'}</strong>
+                        <strong class="ms-1 ${order.deliveredAt || currentRank >= 3 ? 'text-success-emphasis' : 'text-muted fw-normal'}">${deliveredLabel}</strong>
                     </div>
                     ${order.cancelledAt ? `
                     <div class="col-sm-6">
@@ -406,22 +447,23 @@
                 headers: { 'Authorization': 'Bearer ' + token }
             });
             if (res.ok) {
+                showToast(`Đã cập nhật trạng thái đơn #${orderId}!`, 'success');
                 loadAllOrders();
             } else {
                 const errText = await res.text();
-                alert(errText || 'Không thể đổi trạng thái đơn!');
+                showToast(errText || 'Không thể đổi trạng thái đơn!', 'danger');
                 loadAllOrders();
             }
         } catch (e) {
-            alert('Lỗi kết nối máy chủ!');
+            showToast('Lỗi kết nối máy chủ!', 'danger');
             loadAllOrders();
         }
     }
 
-    function filterStatus(status) {
+    function filterStatus(status, btnEl) {
         currentFilter = status;
         document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active', 'btn-dark'));
-        event.target.classList.add('active', 'btn-dark');
+        if (btnEl) btnEl.classList.add('active', 'btn-dark');
         renderTable();
     }
 
