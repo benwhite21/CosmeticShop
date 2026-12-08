@@ -47,8 +47,8 @@ public class AiConsultationService {
     public AiConsultationService(ProductRepository productRepository) {
         this.productRepository = productRepository;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(5));
-        factory.setReadTimeout(Duration.ofSeconds(8));
+        factory.setConnectTimeout(Duration.ofSeconds(3));
+        factory.setReadTimeout(Duration.ofSeconds(5));
         this.restClient = RestClient.builder().requestFactory(factory).build();
     }
 
@@ -141,12 +141,18 @@ public class AiConsultationService {
             );
 
             if (apiKey != null && !apiKey.isBlank() && !"INVALID_TEST_KEY".equals(apiKey.trim())) {
+                long deadlineMs = System.currentTimeMillis() + 9000L;
                 List<String> modelsToTry = new ArrayList<>(getAvailableModels());
                 if (lastWorkingModel != null && modelsToTry.remove(lastWorkingModel)) {
                     modelsToTry.add(0, lastWorkingModel);
                 }
 
+                int tried = 0;
                 for (String model : modelsToTry) {
+                    if (tried >= 3 || System.currentTimeMillis() > deadlineMs) {
+                        break;
+                    }
+                    tried++;
                     try {
                         Map<String, Object> generationConfig = new HashMap<>();
                         generationConfig.put("maxOutputTokens", 400);

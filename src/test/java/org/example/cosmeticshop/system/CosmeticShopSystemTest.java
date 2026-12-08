@@ -165,7 +165,7 @@ class CosmeticShopSystemTest {
                         "  return msgs.length >= 2 && !msgs[msgs.length - 1].textContent.includes('Đang tìm sản phẩm');" +
                         "}",
                 null,
-                new Page.WaitForFunctionOptions().setTimeout(15000)
+                new Page.WaitForFunctionOptions().setTimeout(25000)
         );
 
         String aiReplyText = botMessages.last().textContent();
@@ -205,7 +205,7 @@ class CosmeticShopSystemTest {
                         "  return msgs.length >= 2 && !msgs[msgs.length - 1].textContent.includes('Đang tìm sản phẩm');" +
                         "}",
                 null,
-                new Page.WaitForFunctionOptions().setTimeout(15000)
+                new Page.WaitForFunctionOptions().setTimeout(25000)
         );
 
         assertTrue(page.locator("#ai-chat-messages .ai-product-card").count() >= 1,
